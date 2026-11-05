@@ -1,0 +1,16 @@
+**/bin/
+**/obj/
+**/TestResults/
+.vs/
+.idea/
+.local/
+*.user
+*.suo
+.env
+.env.*
+appsettings.Local.json
+**/secrets.json
+*.log
+*.trx
+**/node_modules/
+**/coverage/

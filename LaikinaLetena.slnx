@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/backend/">
+    <Project Path="backend/LaikinaLetena.Api/LaikinaLetena.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/LaikinaLetena.Api.Tests/LaikinaLetena.Api.Tests.csproj" />
+  </Folder>
+</Solution>

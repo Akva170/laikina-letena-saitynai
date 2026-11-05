@@ -1,0 +1,55 @@
+# LAB 1 API sutartis
+
+Versija: 2026-11-05. API skirta vietiniam LAB 1 etapui. Šiame etape teikiamas bazinis JWT prisijungimas ir serverio teisių tikrinimas. Refresh, logout / tokenų atšaukimas ir galutinė auth sutartis lieka L2; viešas publikavimas nevykdomas.
+
+## Ištekliai ir operacijos
+
+Visi keliai prasideda `/api`. ID yra teigiami `long`. Kiekvienam ištekliui teikiami POST kolekcijai, GET kolekcijai, GET pagal ID, PATCH pagal ID ir DELETE pagal ID.
+
+| Išteklius | Kolekcijos kelias | Filtrai |
+|---|---|---|
+| Prieglauda | `/shelters` | `search`, `city` |
+| Gyvūnas | `/animals` | `search`, `shelterId`, `species`, `sex`, `acceptingApplications` |
+| Globos paraiška | `/foster-applications` | `animalId`, `shelterId`, `status` |
+
+Papildomi keliai:
+- GET `/shelters/{shelterId}/animals`: tos prieglaudos gyvūnai.
+- GET `/shelters/{shelterId}/animals/{animalId}/foster-applications`: tik to gyvūno paraiškos; netinkama prieglaudos ir gyvūno pora grąžina 404.
+- GET `/shelters/{shelterId}/animals/{animalId}/foster-applications/{id}`: tikrina visą trijų ID grandinę.
+- PATCH `/foster-applications/{id}/status`: darbuotojo / administratoriaus sprendimas su `status` ir, kai būtina, `reason`.
+- GET `/health`: proceso patikra; GET `/health/ready`: DB ryšio patikra be slaptos informacijos.
+
+POST grąžina 201, Location ir resursą; GET / PATCH – 200; DELETE – 204 be turinio. Neegzistuojantys ir nesusiję hierarchijos ID – 404; neteisinga įvestis / JSON – 400; būsenų, ryšių ar vienintelės patvirtintos globos konfliktas – 409. Paraiškų prieigai trūkstant galiojančio prisijungimo – 401, netinkamai rolei ar svetimiems duomenims – 403. Netikėtos klaidos neatskleidžia DB detalių; numatyti klaidingi scenarijai neturi sukelti 500.
+
+## Duomenų sutartys
+
+Visi trys objektai turi `id`, `createdAt`, `updatedAt`; datos `YYYY-MM-DD`, laikai UTC ISO 8601. Įrašo sukūrimo / atnaujinimo laikas ir savininkas skaičiuojami serveryje. Užklausose nenumatyti laukai atmetami, o ne tyliai perimami.
+
+- Shelter: `name` 2–120, `description` iki 2000, `city` 2–100, `address` 2–250, `email` tinkamas adresas iki 254, `phone` 7–30 simbolių. Visi šie laukai privalomi.
+- Animal: `shelterId`, `name` 1–100, `species` (`dog`, `cat`, `other`), `sex` (`female`, `male`, `unknown`), neprivaloma `birthDate` ne ateityje, `description` iki 2000, neprivaloma `photoUrl` (http/https arba vietinis kelias nuo `/`, ne `//`), `acceptingApplications`.
+- FosterApplication kūrimas: `animalId`, `startDate`, `endDate` (griežtai vėlesnė), `phone` 7–30, `conditions` 5–2000. `applicantId` ir `status` nepriimami iš kūrimo užklausos. Nauja paraiška visada `pending`.
+- Paraiškos bendras PATCH keičia tik `startDate`, `endDate`, `phone`, `conditions`; globėjas keičia tik savo laukiančią paraišką, administratorius – bet kurią laukiančią paraišką pagal L0 valdymo taisyklę. Būsena keičiama atskiru sprendimo keliu. Paraišką sau pateikia tik globėjas; administravimo rolės naudojamos jos nagrinėjimui.
+
+PATCH yra dalinis JSON objektas: nepateikti laukai išlieka, `null` gali panaikinti tik neprivalomą reikšmę. Nežinomi laukai, tuščias objektas ir netinkami tipai – 400. Privalomo lauko panaikinimas negalimas. `shelterId`, `animalId` ir savininkas redagavimu neperkeliami kitam tėvui.
+
+Teksto laukuose ir tekstiniuose filtruose U+0000 nepriimamas – grąžinama 400 prieš DB užklausą. Prieglaudos PATCH ir DELETE serializuojami tos prieglaudos eilutės užraktu; po konkuruojančio pašalinimo antra užklausa gauna 404, o ne 500.
+
+Sąrašų parametrai: `page` nuo 1, `pageSize` 1–100, numatyta 20. Rezultatas `{ items, page, pageSize, totalCount, totalPages, links }`; stabilus rūšiavimas pagal ID. Filtrai derinami AND; teksto paieška nejautri raidžių dydžiui. Klaidingi ID, enum, boolean ir puslapio parametrai – 400; puslapis už ribų – 200 su tuščiu items. `links` turi self / first / last ir galimus next / previous. Resursų nuorodos turi self ir tėvinių / vaikinių resursų ryšius. Gyvūno detalėse grąžinama ir prieglaudos santrauka: sudėtinis atsakymas iš dviejų esybių.
+
+## Paraiškų vientisumas
+
+`pending` → `approved` arba `rejected`; `approved` → `cancelled` arba `completed`. Atmetimas / atšaukimas reikalauja priežasties. Vienas gyvūnas turi daug paraiškų, tačiau vienu metu tik vieną `approved`; tai užtikrina ir PostgreSQL dalinis unikalus indeksas. Kuriant paraišką bei priimant sprendimą gyvūno eilutė užrakinama transakcijoje, kad patvirtinimas nekonkuruotų su paraiškos pateikimu ar priėmimo požymio keitimu. Patvirtinimas uždaro naujų paraiškų priėmimą; užbaigimas / atšaukimas jo automatiškai neatidaro. Kitos laukiančios paraiškos automatiškai neatmetamos.
+
+Prieglauda su gyvūnais / darbuotojais ir gyvūnas su paraiškomis nešalinami. Globėjas šalina savo `pending`; administratorius gali šalinti kitas būsenas, išskyrus galiojančią `approved`. Susijusių įrašų apribojimai dubliuojami FK taisyklėmis, kad lenktynės nevirstų 500.
+
+## Vietinis autentifikavimas
+
+POST `/api/auth/login` priima `email`, `password` ir grąžina pasirašytą trumpai galiojantį JWT su naudotojo ID / role. Antraštė `Authorization: Bearer ...` patikrinama serveryje. Paraiškos savininkas gaunamas iš patikrinto tokeno, rolė nepriimama iš užklausos DTO. X-Lab-Actor-Id nenaudojama. Pradiniai vietiniai naudotojai paruošiami su slaptažodžių hash, naudodami tik lokaliai įvestą kūrimo slaptažodį iš User Secrets. Slaptažodis ir DB connection string į Git nepatenka. Development režimo pasirašymo raktas generuojamas atmintyje kiekvienam paleidimui, todėl senesnio paleidimo tokenai nebegalioja. Tai dokumentuota tarpinio L1 etapo riba, ne galutinė L2 sesijų strategija. Paleidimas kitu režimu draudžiamas iki galutinės auth sutarties.
+
+Administratorius valdo prieglaudas, gyvūnus ir paraiškas; darbuotojas tvarko tik priskirtos prieglaudos gyvūnus / paraiškas ir gali redaguoti jos informaciją; globėjas valdo tik savo laukiančias paraiškas. Vieši GET leidžiami prieglaudoms ir gyvūnams. Testinių naudotojų duomenyse nėra slaptažodžių ar realių asmens kontaktų.
+
+## Patikros
+
+Kiekvienam CRUD ir LIST – teigiamas scenarijus; papildomai neteisingi DTO, neegzistuojantys / nesusiję ID, FK konfliktai, datų ribos, PATCH išsaugojimas / null, puslapiavimo ribos, kombinaciniai filtrai, hypermedia tikslai, sudėtinis gyvūno atsakymas ir dviejų patvirtinimų lenktynės. Tikros PostgreSQL patikros atskiriamos nuo grynų validavimo testų. Testų DB / schemos neturi keisti kitų duomenų.
+
+Techninis pagrindas: [ASP.NET Core integraciniai testai](https://learn.microsoft.com/en-us/aspnet/core/test/integration-tests?view=aspnetcore-10.0), [PostgreSQL daliniai indeksai](https://www.postgresql.org/docs/18/indexes-partial.html), [Npgsql EF Core provider](https://www.nuget.org/packages/Npgsql.EntityFrameworkCore.PostgreSQL/10.0.3).
