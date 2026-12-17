@@ -42,8 +42,10 @@ public class SwaggerTests
         {
             foreach (var operation in path.Value.EnumerateObject())
             {
-                var requiresLogin = path.Name.Contains("foster-applications") ||
-                    (path.Name.StartsWith("/api/") && path.Name != "/api/auth/login" && operation.Name != "get");
+                var publicAuth = path.Name is "/api/auth/login" or "/api/auth/register" or "/api/auth/refresh";
+                var requiresLogin = path.Name.Contains("foster-applications") || path.Name.StartsWith("/api/users") ||
+                    path.Name is "/api/auth/logout" or "/api/auth/me" ||
+                    (path.Name.StartsWith("/api/") && !publicAuth && operation.Name != "get");
                 var hasSecurity = operation.Value.TryGetProperty("security", out var security) && security.GetArrayLength() > 0;
                 Assert.True(requiresLogin == hasSecurity, $"Incorrect security: {operation.Name} {path.Name}");
                 if (hasSecurity)

@@ -20,10 +20,10 @@ public sealed class OpenApiContractTests
         Assert.Empty(result.Diagnostic!.Errors);
         var document = result.Document!;
         Assert.Empty(document.Validate(ValidationRuleSet.GetDefaultRuleSet()));
-        Assert.Equal(13, document.Paths.Count);
-        Assert.Equal(22, document.Paths.Sum(x => x.Value.Operations!.Count));
+        Assert.Equal(22, document.Paths.Count);
+        Assert.Equal(31, document.Paths.Sum(x => x.Value.Operations!.Count));
         ValidateReferences(json, json);
-        foreach (var (_, path) in json["paths"]!.AsObject())
+        foreach (var (route, path) in json["paths"]!.AsObject())
         {
             foreach (var (method, operation) in path!.AsObject())
             {
@@ -34,7 +34,8 @@ public sealed class OpenApiContractTests
                     Assert.NotNull(parameter!["description"]);
                     ContractAssertions.Matches(parameter["example"], parameter["schema"]!, json);
                 }
-                if (method is "post" or "patch") { Assert.NotNull(operation["requestBody"]); }
+                // Logout identifies the session from the Bearer token and has no body.
+                if (method is "post" or "patch" && route is not ("/api/auth/logout" or "/api/auth/two-factor/setup")) { Assert.NotNull(operation["requestBody"]); }
                 CheckMedia(operation["requestBody"]?["content"]);
                 foreach (var (status, response) in operation["responses"]!.AsObject())
                 {

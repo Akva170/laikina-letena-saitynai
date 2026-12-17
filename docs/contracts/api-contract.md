@@ -1,6 +1,6 @@
-# LAB 1 API sutartis
+# LAB 1–2 API sutartis
 
-Versija: 2026-12-17. API skirta vietiniam LAB 1 etapui. Šiame etape teikiamas bazinis JWT prisijungimas ir serverio teisių tikrinimas. Refresh, logout / tokenų atšaukimas ir galutinė auth sutartis lieka L2; viešas publikavimas nevykdomas.
+Versija: 2026-12-17 (LAB 2). API skirta vietiniams LAB 1–2 etapams. LAB 1 išteklių sutartis nepakeista; LAB 2 pridėjo registraciją, refresh rotaciją, logout / sesijų atšaukimą ir rolių priskyrimą. Visa auth sutartis – [auth-contract.md](auth-contract.md). Viešas publikavimas nevykdomas.
 
 ## Ištekliai ir operacijos
 
@@ -44,9 +44,11 @@ Prieglauda su gyvūnais / darbuotojais ir gyvūnas su paraiškomis nešalinami. 
 
 ## Vietinis autentifikavimas
 
-POST `/api/auth/login` priima `email`, `password` ir grąžina pasirašytą trumpai galiojantį JWT su naudotojo ID / role. Antraštė `Authorization: Bearer ...` patikrinama serveryje. Paraiškos savininkas gaunamas iš patikrinto tokeno, rolė nepriimama iš užklausos DTO. X-Lab-Actor-Id nenaudojama. Pradiniai vietiniai naudotojai paruošiami su slaptažodžių hash, naudodami tik lokaliai įvestą kūrimo slaptažodį iš User Secrets. Slaptažodis ir DB connection string į Git nepatenka. Development režimo pasirašymo raktas generuojamas atmintyje kiekvienam paleidimui, todėl senesnio paleidimo tokenai nebegalioja. Tai dokumentuota tarpinio L1 etapo riba, ne galutinė L2 sesijų strategija. Paleidimas kitu režimu draudžiamas iki galutinės auth sutarties.
+Auth keliai: POST `/api/auth/register` (201, tik `caregiver`), POST `/api/auth/login` ir POST `/api/auth/refresh` (200, `Cache-Control: no-store`), POST `/api/auth/logout` (204), GET `/api/auth/me` (200), administratoriui – GET `/api/users` ir PATCH `/api/users/{id}/role`. Access JWT (HS256, 15 min.) turi `sub`, `role`, `sid`, `jti`; refresh tokenas (7 d.) yra neskaidri 43 simbolių reikšmė, DB laikomas tik jos SHA-256. Kiekvienai užklausai tikrinamas parašas, `iss` / `aud`, galiojimas ir ar `sid` sesija neatšaukta – todėl logout, pakartotinis refresh tokeno panaudojimas ir rolės pakeitimas tokeną nutraukia iškart, nelaukiant 15 min.
 
-Administratorius valdo prieglaudas, gyvūnus ir paraiškas; darbuotojas tvarko tik priskirtos prieglaudos gyvūnus / paraiškas ir gali redaguoti jos informaciją; globėjas valdo tik savo laukiančias paraiškas. Vieši GET leidžiami prieglaudoms ir gyvūnams. Testinių naudotojų duomenyse nėra slaptažodžių ar realių asmens kontaktų.
+Antraštė `Authorization: Bearer ...` patikrinama serveryje. Paraiškos savininkas gaunamas iš patikrinto tokeno, rolė nepriimama iš užklausos DTO. X-Lab-Actor-Id nenaudojama. Pradiniai vietiniai naudotojai paruošiami su slaptažodžių hash, naudodami tik lokaliai įvestą kūrimo slaptažodį iš User Secrets. Pasirašymo raktas `Jwt:SigningKey` (bent 256 bitai) laikomas User Secrets; jo nesant API nepasileidžia. Slaptažodžiai, raktas ir DB connection string į Git nepatenka. Paleidimas ne Development režimu draudžiamas iki publikavimo etapo. Visi 401 turi `WWW-Authenticate: Bearer`.
+
+Administratorius valdo prieglaudas, gyvūnus, paraiškas ir naudotojų roles (išskyrus savo); darbuotojas tvarko tik priskirtos prieglaudos gyvūnus / paraiškas ir gali redaguoti jos informaciją; globėjas valdo tik savo laukiančias paraiškas. Vieši GET leidžiami prieglaudoms ir gyvūnams. Testinių naudotojų duomenyse nėra slaptažodžių ar realių asmens kontaktų.
 
 ## Patikros
 
@@ -59,8 +61,8 @@ Techninis pagrindas: [ASP.NET Core integraciniai testai](https://learn.microsoft
 
 Animal kūrimui privalomi shelterId, name ir description. Nenurodžius species naudojama other, sex – unknown, acceptingApplications – true. PATCH turi atskiras schemas be privalomų atskirų laukų, su minProperties=1 ir additionalProperties=false. Nenurodytos reikšmės išlieka, null panaikina tik birthDate / photoUrl.
 
-Update-OpenApi.ps1 atnaujina abu eksportus iš to paties gyvo generatoriaus TestServer aplinkoje, DB nereikia. Su -Check ar įprastu OpenApiContractTests vykdymu failai nekeičiami. Tikrinami 13 kelių / 22 operacijos, JSON ir YAML sintaksė, OpenAPI taisyklės, lokalios nuorodos, media pavyzdžiai ir atitikimas. ContractAssertions tikrina šiame kontrakte naudojamus schemų raktažodžius; tai nėra bendros paskirties viso JSON Schema standarto validatorius.
+Update-OpenApi.ps1 atnaujina abu eksportus iš to paties gyvo generatoriaus TestServer aplinkoje, DB nereikia. Su -Check ar įprastu OpenApiContractTests vykdymu failai nekeičiami. Tikrinami 22 keliai / 31 operacija, JSON ir YAML sintaksė, OpenAPI taisyklės, lokalios nuorodos, media pavyzdžiai ir atitikimas. ContractAssertions tikrina šiame kontrakte naudojamus schemų raktažodžius; tai nėra bendros paskirties viso JSON Schema standarto validatorius.
 
-50 užklausų Postman rinkinys apima visas 22 dokumentuotas API operacijas ir papildomą dokumento GET. ApiCollectionTests vykdo jo HTTP dalį tikrame Kestrel ir izoliuotose PostgreSQL schemose bei tikrina tikrus atsakymus pagal kontraktą. Postman skriptų sintaksės patikra nėra tikras Postman variklio paleidimas.
+92 užklausų Postman rinkinys (50 L1 + 28 `[L2]` + 14 `[2FA]`) apima visas 31 dokumentuotą API operacijas ir papildomą dokumento GET. ApiCollectionTests vykdo jo HTTP dalį tikrame Kestrel ir izoliuotose PostgreSQL schemose bei tikrina tikrus atsakymus pagal kontraktą. Postman skriptų sintaksės patikra nėra tikras Postman variklio paleidimas.
 
 Gimimo ir globos datų tarpusavio sąlygos, nuotraukos URL, tekstų normalizavimas, teisės ir būsenų perėjimai taip pat aprašyti operacijų / schemų tekstuose ir tikrinami serverio paslaugose. Šių priklausomybių negalima pakeisti vien paprastu statiniu lauko tipu.

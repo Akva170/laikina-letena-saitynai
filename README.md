@@ -15,7 +15,7 @@ Pagrindiniai objektai: `Shelter` → `Animal` → `FosterApplication`, ryšiai 1
 
 ## Technologijos ir etapai
 
-LAB 1 realizuotas C# / ASP.NET Core 10 REST API su Entity Framework Core ir PostgreSQL. React su TypeScript, Vite ir CSS numatytas LAB 3. LAB 1 veikia vietoje; nuo LAB 2 rengiamas backend ir DB talpinimas, publikavimas atliekamas suderinus tiekėją ir leidimą. Debesijos tiekėjas dar nepasirinktas.
+LAB 1 realizuotas C# / ASP.NET Core 10 REST API su Entity Framework Core ir PostgreSQL; LAB 2 papildė jį JWT autentifikavimu ir autorizacija (`lab2` šaka). React su TypeScript, Vite ir CSS numatytas LAB 3. LAB 1 veikia vietoje. Nuo LAB 2 backend ir DB talpinami Microsoft Azure (Azure for Students, Denmark East): App Service `laikina-letena-api-svn45` ir PostgreSQL 18 Flexible Server; kodą diegia GitHub Actions. Ištekliai, konfigūracija, migracijos ir kaina – [docs/deployment/azure.md](docs/deployment/azure.md).
 
 Įrankių patikra, vykdoma prireikus iš PowerShell:
 
@@ -27,7 +27,7 @@ Tai įrankių ir DB pasiekiamumo patikra. Programos komandos pateiktos toliau.
 
 ## LAB 1 paleidimas
 
-Komandos vykdomos PowerShell iš repository šaknies. Reikia .NET SDK 10.0.403 (global.json), veikiančio PostgreSQL 18 serverio ir vietinės `laikina_letena` DB su naudotoju `laikina_letena_app`. Programos inicializacija nekuria DB ar PostgreSQL paskyros. Paketų versijos fiksuotos csproj ir packages.lock.json: EF Core 10.0.14, Npgsql EF provider 10.0.3.
+Komandos vykdomos PowerShell iš repository šaknies. Reikia .NET SDK 10.0.405 su runtime 10.0.16 (global.json; saugos pataisa CVE-2026-128145), veikiančio PostgreSQL 18 serverio ir vietinės `laikina_letena` DB su naudotoju `laikina_letena_app`. Programos inicializacija nekuria DB ar PostgreSQL paskyros. Paketų versijos fiksuotos csproj ir packages.lock.json: EF Core / ASP.NET Core paketai 10.0.16, tiesiogiai fiksuotas `Microsoft.Bcl.Cryptography` 10.0.16, Npgsql EF provider 10.0.3.
 
 **Vykdyti kartą naujoje vietinėje aplinkoje:**
 
@@ -39,6 +39,17 @@ dotnet restore LaikinaLetena.slnx --locked-mode
 
 Skriptas paprašo dviejų skirtingos paskirties slaptažodžių: esamo PostgreSQL naudotojo slaptažodžio ir bent 12 simbolių vietinių demonstracinių paskyrų slaptažodžio. Jie išsaugomi .NET User Secrets (`laikina-letena-local`), o ne Git. Sėkmės pranešimas rodomas tame pačiame PowerShell lange. Dabartiniame kompiuteryje šis žingsnis jau atliktas, todėl jo kartoti nereikia. User Secrets yra vietinio kūrimo saugykla, ne debesijos paslapčių saugojimo sprendimas.
 
+**LAB 2: vykdyti kartą, jei User Secrets dar nėra `Jwt:SigningKey`** (reikšmė nerodoma ir į Git nepatenka):
+
+```powershell
+$bytes = New-Object byte[] 64
+$rng = [Security.Cryptography.RandomNumberGenerator]::Create(); $rng.GetBytes($bytes); $rng.Dispose()
+dotnet user-secrets set "Jwt:SigningKey" ([Convert]::ToBase64String($bytes)) --project backend/LaikinaLetena.Api | Out-Null
+Remove-Variable bytes, rng
+```
+
+Be šio rakto (ar esant trumpesniam nei 256 bitai) API nepasileidžia. Pakeitus raktą anksčiau išduoti access JWT nebegalioja; refresh tokenai lieka galioti.
+
 **Vykdyti kartą po pradinio sukonfigūravimo:**
 
 ```powershell
@@ -46,7 +57,7 @@ dotnet run --project backend/LaikinaLetena.Api --launch-profile http -- --inspec
 dotnet run --project backend/LaikinaLetena.Api --launch-profile http -- --initialize-db
 ```
 
-Pirma komanda tikrina autentifikuotą ryšį ir išvardija lentelių pavadinimus. Antra pritaiko migracijas `lab1` schemai ir įkelia pradinius duomenis: 5 prieglaudas, 10 gyvūnų, 5 paraiškas, 5 paskyras. Ji atsisako veikti kitoje DB arba ne vietiniame serveryje ir sustoja radusi nesusietas `lab1` lenteles. Pakartotinė inicializacija duomenų nedubliuoja. Jau sukurtų paskyrų slaptažodžių neperrašo; vien pakeitus Seed:Password esamų paskyrų slaptažodis nepasikeičia. Esama projekto schema jau inicializuota.
+Pirma komanda tikrina autentifikuotą ryšį ir išvardija lentelių pavadinimus. Antra pritaiko migracijas `lab1` schemai (įskaitant LAB 2 `AddAuthSessions`) ir tuščiai schemai įkelia pradinius duomenis: 5 prieglaudas, 10 gyvūnų, 5 paraiškas, 5 paskyras. Ji atsisako veikti kitoje DB arba ne vietiniame serveryje ir sustoja radusi nesusietas `lab1` lenteles. Pakartotinė inicializacija duomenų nedubliuoja. Jau sukurtų paskyrų slaptažodžių neperrašo; vien pakeitus Seed:Password esamų paskyrų slaptažodis nepasikeičia. Esama projekto schema jau inicializuota.
 
 **Vykdyti programos paleidimui:**
 
@@ -56,14 +67,15 @@ dotnet run --project backend/LaikinaLetena.Api --launch-profile http
 
 API: `http://localhost:5123`. Swagger UI: **`http://localhost:5123/swagger`**. Proceso patikra: `/health`, DB / migracijų parengtis: `/health/ready`, gyvas OpenAPI: `/openapi/v1.json`. Stabdymas – Ctrl+C tame pačiame lange. Swagger skirtas API užklausoms; React naudotojo sąsaja numatyta LAB 3. `/` nėra programos puslapis.
 
-Swagger lange išskleisti metodą, spausti **Try it out**, užpildyti laukus ir **Execute**. Apsaugotiems metodams pirmiausia atlikti `POST /api/auth/login`, nukopijuoti tik `accessToken` reikšmę ir įvesti per **Authorize**, be `Bearer` priešdėlio. Detalūs [Swagger žingsniai ir ekranvaizdžiai](docs/openapi/README.md#swagger-demonstracija), [Postman importavimas ir vykdymas](tests/api/README.md#postman-naudojimas).
+Swagger lange išskleisti metodą, spausti **Try it out**, užpildyti laukus ir **Execute**. Apsaugotiems metodams pirmiausia atlikti `POST /api/auth/login`, nukopijuoti tik `accessToken` reikšmę ir įvesti per **Authorize**, be `Bearer` priešdėlio. Pasibaigus 15 min. naujas access tokenas gaunamas per `POST /api/auth/refresh` be slaptažodžio. Detalūs [Swagger žingsniai ir ekranvaizdžiai](docs/openapi/README.md#swagger-demonstracija), [Postman importavimas ir vykdymas](tests/api/README.md#postman-naudojimas).
 
 ## API ir vietinės paskyros
 
 - [API sutartis](docs/contracts/api-contract.md): DTO, filtrai, PATCH, būsenos ir klaidos.
+- [LAB 2 auth sutartis](docs/contracts/auth-contract.md): JWT claims, refresh rotacija, logout, rolių priskyrimas.
 - [Skaitomas API aprašas ir pavyzdžiai](docs/openapi/README.md), [OpenAPI JSON eksportas](docs/openapi/lab1.openapi.json), [api-spec.yaml](api-spec.yaml).
-- [50 užklausų rinkinys ir naudojimas](tests/api/README.md).
-- [L1-01–L1-10 patikros ir išsaugojimo istorija](docs/verification/lab1.md).
+- [92 užklausų rinkinys ir naudojimas](tests/api/README.md).
+- [L1-01–L1-10 patikros ir išsaugojimo istorija](docs/verification/lab1.md), [L2-01–L2-04 patikros](docs/verification/lab2.md).
 
 | Prisijungimo el. paštas | Rolė | Apimtis |
 |---|---|---|
@@ -75,7 +87,7 @@ Swagger lange išskleisti metodą, spausti **Try it out**, užpildyti laukus ir 
 
 Visoms paskyroms pradinio kūrimo metu naudojamas lokaliai įvestas demonstracinis slaptažodis. Duomenys sintetiniai. Nuotraukų URL yra modelio pavyzdžiai; vaizdų failai šiame etape neteikiami.
 
-POST `/api/auth/login` grąžina 15 minučių Bearer JWT. Pasirašymo raktas laikomas proceso atmintyje ir pasikeičia paleidus iš naujo. Vieši yra prieglaudų ir gyvūnų GET, paraiškoms bei rašymui tikrinama rolė ir savininkas. Tai vietinė L1 autentifikacija: registracija, refresh, logout / tokenų atšaukimas ir darbuotojų priskyrimo valdymas palikti LAB 2. Paleidimas ne Development režimu sustabdomas. Viešas API publikavimas neatliktas.
+LAB 2: `POST /api/auth/register` sukuria tik caregiver paskyrą; įjungus 2FA login reikalauja ir programėlės kodo; `POST /api/auth/login` grąžina 15 min. Bearer JWT (`sub`, `role`, `sid`) ir 7 d. refresh tokeną; `POST /api/auth/refresh` rotuoja porą be slaptažodžio; `POST /api/auth/logout` iškart atšaukia dabartinę sesiją; `GET /api/auth/me` grąžina profilį. Administratorius per `GET /api/users` ir `PATCH /api/users/{id}/role` priskiria darbuotojus prieglaudoms. Vieši yra prieglaudų ir gyvūnų GET, paraiškoms bei rašymui tikrinama rolė ir savininkas. Išsamiai: [auth sutartis](docs/contracts/auth-contract.md). Paleidimas ne Development režimu sustabdomas. Viešas API publikavimas neatliktas.
 
 ## Patikros
 
@@ -87,7 +99,7 @@ dotnet format LaikinaLetena.slnx --no-restore --verify-no-changes
 dotnet test LaikinaLetena.slnx --no-restore --logger 'console;verbosity=minimal'
 ```
 
-Testams reikia tos pačios vietinės DB prieigos per User Secrets ir teisės kurti schemas. Kiekviena integracinė patikra sukuria unikalią `lab1_test_<GUID>` schemą, joje vykdo pradinės migracijos SQL ir seed. Migracijos fiksuota `lab1` vardų sritis pakeičiama tik testinės schemos vardu. Baigus pašalinama tik to bandymo schema; darbinė `lab1` schema nekeičiama. Sutrikus testų procesui schema gali likti – bendro schemų šalinimo komandos nėra.
+Testams reikia tos pačios vietinės DB prieigos per User Secrets ir teisės kurti schemas. Kiekviena integracinė patikra sukuria unikalią `lab1_test_<GUID>` schemą, joje vykdo visų migracijų SQL ir seed. JWT raktas testams generuojamas atsitiktinai kiekvienam paleidimui; User Secrets rakto testams nereikia. Migracijos fiksuota `lab1` vardų sritis pakeičiama tik testinės schemos vardu. Baigus pašalinama tik to bandymo schema; darbinė `lab1` schema nekeičiama. Sutrikus testų procesui schema gali likti – bendro schemų šalinimo komandos nėra.
 
 Visą HTTP rinkinį galima tikrinti atskirai, nepaleidus API kitame lange:
 
@@ -95,7 +107,7 @@ Visą HTTP rinkinį galima tikrinti atskirai, nepaleidus API kitame lange:
 dotnet test LaikinaLetena.slnx --no-restore --filter FullyQualifiedName~ApiCollectionTests --logger 'console;verbosity=normal'
 ```
 
-Ši patikra naudoja tikrą Kestrel loopback adresą su automatiniu portu ir tikrą PostgreSQL. Ji pakartoja rinkinio HTTP užklausas, tikrina statusus, medijos tipus, kūnus pagal gyvą kontraktą, Location, tuščius 204, kintamųjų perėmimą ir visų 22 OpenAPI operacijų padengimą. Atskiras theory variantas vykdo 5 pasiruošimo ir 17 demonstracijos užklausų. Postman JavaScript variklis joje nevykdomas. Likę HTTP testai naudoja ASP.NET Core TestServer su tikra PostgreSQL baze; DB konkurencijos pakaitalas atmintyje nenaudojamas.
+Ši patikra naudoja tikrą Kestrel loopback adresą su automatiniu portu ir tikrą PostgreSQL. Ji pakartoja rinkinio HTTP užklausas, tikrina statusus, medijos tipus, kūnus pagal gyvą kontraktą, Location, tuščius 204, kintamųjų perėmimą ir visų 31 OpenAPI operacijos padengimą. Atskiras theory variantas vykdo 5 pasiruošimo ir 17 demonstracijos užklausų. Postman JavaScript variklis joje nevykdomas. Likę HTTP testai naudoja ASP.NET Core TestServer su tikra PostgreSQL baze; DB konkurencijos pakaitalas atmintyje nenaudojamas.
 
 ## Diagramos redagavimas
 
@@ -138,3 +150,7 @@ Ankstesni nepilni pasirinkimai su praleistomis priklausomomis užklausomis buvo 
 Ekranvaizdžiai (vartotojos pateikti, ne sugeneruoti): [42-postman-full-run.png](C:/AI-Workspace/Outputs/laikina-letena/L1-ekranvaizdziai/42-postman-full-run.png), [43-postman-demo-run.png](C:/AI-Workspace/Outputs/laikina-letena/L1-ekranvaizdziai/43-postman-demo-run.png), [44-postman-demo-time.png](C:/AI-Workspace/Outputs/laikina-letena/L1-ekranvaizdziai/44-postman-demo-time.png).
 
 Postman vykdymo ir demonstracijos spraga uždaryta. Rankinių Swagger bandymų įrašų sutvarkymas, bendras vartotojos L1 priėmimas, temos patvirtinimas / gynimas / pateikimas ir atskirai autorizuojamas Git išsaugojimas lieka atskiri punktai. Kodas, Word/PDF, L2 ir Git istorija šiuo rezultatų įrašu nekeičiami.
+
+## L2 būsena, 2026-12-17
+
+**Parengta rankinei patikrai** (lab2 šaka iš `361f455`, neišsaugota commit). Ankstesnis NU1903 įspėjimas pašalintas: pažeidžiamų paketų nėra, Release build 0 įspėjimų / 0 klaidų, formatas tvarkingas, 66/66 testai, OpenAPI 19 kelių / 28 operacijos atitinka eksportus. Darbinėje DB pritaikyta papildoma `AddAuthSessions` migracija (prieš tai `lab1` atsarginė kopija); esami duomenys nepakito. Tikras HTTP scenarijus su darbine DB: 28/28, be 5xx. Papildomai 2026-12-18 realizuotas neprivalomas TOTP 2FA (`/api/auth/two-factor/setup|enable|disable`, login su `twoFactorCode` / `recoveryCode`, vienkartiniai kodai, užraktas po 5 klaidų): 77/77 testai, OpenAPI 22 keliai / 31 operacija, Postman 92 užklausos, darbinėje DB pritaikyta `AddTwoFactor`, tikras 2FA HTTP 25/25. Tikras Postman JavaScript L2 / 2FA vykdymas ir vartotojos rankinis priėmimas dar laukia: [L2 patikra](docs/verification/lab2.md), [rankiniai žingsniai](C:/AI-Workspace/Outputs/laikina-letena/L2_Patikra_ir_ekranvaizdziu_instrukcija.md). React, publikavimas ir galutinė ataskaita nepradėti.

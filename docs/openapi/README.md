@@ -1,6 +1,6 @@
-# LAB 1 REST API
+# LAB 1–2 REST API
 
-Gyva specifikacija: `http://localhost:5123/openapi/v1.json`. [Eksportuota specifikacija](lab1.openapi.json) gaunama iš veikiančio API. [Pilna sutartis](../contracts/api-contract.md) aprašo laukų ribas ir verslo taisykles, [užklausų rinkinys](../../tests/api/README.md) pateikia kiekvienos operacijos pavyzdį.
+Gyva specifikacija: `http://localhost:5123/openapi/v1.json`. [Eksportuota specifikacija](lab1.openapi.json) gaunama iš veikiančio API. [Pilna sutartis](../contracts/api-contract.md) aprašo laukų ribas ir verslo taisykles, [auth sutartis](../contracts/auth-contract.md) – tokenus, sesijas ir roles, [užklausų rinkinys](../../tests/api/README.md) pateikia kiekvienos operacijos pavyzdį.
 
 ## Swagger demonstracija
 
@@ -27,7 +27,7 @@ dotnet run --project backend/LaikinaLetena.Api --launch-profile http
 6. Skiltyje `Applications` vykdyti **GET /api/foster-applications** → **Try it out** → **Execute**. Administratoriaus prisijungimui laukiama 200. Hierarchijai tikrinti galima **GET /api/shelters/{shelterId}/animals/{animalId}/foster-applications/{id}**, visus tris ID įvedant `1` (jei pradiniai įrašai nepakeisti).
 7. Rolėms palyginti pakartoti login su `caregiver1@example.test`, per **Authorize** pasirinkti **Logout**, tada įvesti naują tokeną. Globėjo sąraše grąžinamos jo paraiškos. Vien login užklausa ankstesnio Authorize tokeno nepakeičia.
 
-Tokenas galioja 15 minučių; paleidus API iš naujo ar perkrovus Swagger puslapį reikia autorizuoti iš naujo. **Authorize → Logout** pašalina tokeną tik iš Swagger; serverio tokeno atšaukimas yra vėlesnio LAB 2 dalis. Login užklausos ir atsakymo ekranvaizdžių nedaryti.
+Tokenas galioja 15 minučių; paleidus API iš naujo ar perkrovus Swagger puslapį reikia autorizuoti iš naujo. **Authorize → Logout** pašalina tokeną tik iš Swagger; serverio sesiją atšaukia **POST /api/auth/logout** (204), po kurio tas pats tokenas gauna 401. Naujas access tokenas be slaptažodžio gaunamas per **POST /api/auth/refresh** su `{"refreshToken":"..."}`; senas refresh tokenas po to nebegalioja. Login ir refresh atsakymų ekranvaizdžiuose tokenų reikšmes uždengti. [L2 rankinė seka](C:/AI-Workspace/Outputs/laikina-letena/L2_Patikra_ir_ekranvaizdziu_instrukcija.md).
 
 Kūrimui ir šalinimui naudoti atskirus demonstracinius įrašus. Visą su kūrimu / keitimu / šalinimu susijusį scenarijų patogiau vykdyti parengtu Postman rinkiniu, kuris pabaigoje pašalina savo sukurtus įrašus. PATCH kūno lauke įvesti konkretų dalinį JSON, pvz. `{"conditions":"Saugi namų aplinka ir kasdienė priežiūra."}`; Swagger pateikia atskiras ShelterPatch, AnimalPatch ir ApplicationPatch schemas bei netuščius dalinio keitimo pavyzdžius. Atskiri laukai neprivalomi, bet būtinas bent vienas leidžiamas laukas. Laukai ir apribojimai pateikti [API sutartyje](../contracts/api-contract.md).
 
@@ -49,7 +49,13 @@ Swagger UI naudoja tą patį gyvą OpenAPI dokumentą; serverio teisės nekeiči
 | `/api/shelters/{shelterId}/animals` | GET 200 | Viešas; tik šios prieglaudos gyvūnai |
 | `/api/shelters/{shelterId}/animals/{animalId}/foster-applications` | GET 200 | Pagal rolę / savininką; tikrinama prieglaudos ir gyvūno pora |
 | Ankstesnis kelias + `/{id}` | GET 200 | Tikrinami visi trys susiję ID ir teisės |
-| `/api/auth/login` | POST 200 | El. paštas ir vietinis slaptažodis |
+| `/api/auth/register` | POST 201 | Viešas; sukuria tik globėją |
+| `/api/auth/login` | POST 200 | El. paštas ir slaptažodis; access + refresh tokenai |
+| `/api/auth/refresh` | POST 200 | Refresh tokenas; rotacija, pakartojimas atšaukia sesiją |
+| `/api/auth/logout` | POST 204 | Prisijungus; atšaukia dabartinę sesiją |
+| `/api/auth/me` | GET 200 | Prisijungus; savo profilis |
+| `/api/users` | GET 200 | Administratorius; filtrai `role`, `shelterId` |
+| `/api/users/{id}/role` | PATCH 200 | Administratorius; ne savo rolė; atšaukia naudotojo sesijas |
 | `/health`, `/health/ready` | GET 200 | Proceso / DB parengtis; neparengta DB – 503 |
 
 Sąrašai turi `page` (nuo 1), `pageSize` (1–100), `totalCount`, `totalPages`, `items`, `links`. Filtrai: prieglaudai `city`, `search`; gyvūnui `shelterId`, `species`, `sex`, `acceptingApplications`, `search`; paraiškai `animalId`, `shelterId`, `status`. Filtrai derinami AND. Kiekvienas puslapis stabiliai rūšiuojamas pagal ID.
@@ -143,7 +149,7 @@ Vienas pirminis kontrakto šaltinis: ASP.NET Core DTO / kontrolerių / maršrut�
 
 Abu režimai paleidžia OpenApiContractTests TestServer aplinkoje. Eksportui nereikia veikiančios DB ar atskiro API proceso. Tik atnaujinimo režimas su LAIKINA_UPDATE_OPENAPI=1 rašo abu failus. Check režimas ir įprasti testai praneša apie neatitiktį, jos automatiškai neužmaskuoja.
 
-Patikra: JSON ir YAML parseriai, OpenAPI.NET taisyklės, visi lokalūs $ref, 13 kelių / 22 operacijos, santraukos, parametrai, request/response schemos bei pavyzdžiai, daliniai PATCH ir eksporto semantinis palyginimas. Statiniam YAML skaitymui į testų projektą pridėtas Microsoft.OpenApi.YamlReader 2.12.2, atitinkantis jau naudotą OpenAPI.NET versiją; backend priklausomybės papildomai nekeistos.
+Patikra: JSON ir YAML parseriai, OpenAPI.NET taisyklės, visi lokalūs $ref, 22 keliai / 31 operacija, santraukos, parametrai, request/response schemos bei pavyzdžiai, daliniai PATCH ir eksporto semantinis palyginimas. Statiniam YAML skaitymui į testų projektą pridėtas Microsoft.OpenApi.YamlReader 2.12.2, atitinkantis jau naudotą OpenAPI.NET versiją; backend priklausomybės papildomai nekeistos.
 
 ApiCollectionTests tikrina tikrų HTTP atsakymų media tipus ir kūnus pagal gyvas schemas, 201 Location ir tuščius 204. HealthTests atskirai imituoja nepasiekiamą DB (testinė Port=1 konfigūracija, tik tame testų procese): readiness 503, liveness 200. Darbinė DB dėl šio bandymo neatjungiama.
 

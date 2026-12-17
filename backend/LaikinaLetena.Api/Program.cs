@@ -3,6 +3,8 @@ using LaikinaLetena.Api.Data;
 using LaikinaLetena.Api.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
@@ -18,18 +20,36 @@ if (args.Contains("--inspect-db") || args.Contains("--initialize-db"))
         return 1;
     }
 }
-if (!builder.Environment.IsDevelopment())
+if (!builder.Environment.IsDevelopment() && string.IsNullOrWhiteSpace(builder.Configuration.GetConnectionString("ShelterDatabase")))
 {
-    throw new InvalidOperationException("Tarpinė LAB 1 versija leidžiama tik Development režimu.");
+    // Outside Development there is no local default: the hosted app must receive its connection string from configuration.
+    throw new InvalidOperationException("ConnectionStrings:ShelterDatabase nenurodytas; ne Development aplinkoje jis privalomas.");
 }
+// Read lazily so host-level configuration overrides (tests) apply.
 builder.Services.AddDbContext<ShelterDbContext>(options => options.UseNpgsql(
     builder.Configuration.GetConnectionString("ShelterDatabase") ?? "Host=localhost;Database=laikina_letena;Username=laikina_letena_app",
     postgres => postgres.MigrationsHistoryTable("__EFMigrationsHistory", "lab1")));
+// App Service terminates TLS at its front end and forwards the original scheme / client address.
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<CurrentActor>();
 builder.Services.AddScoped<ShelterService>();
 builder.Services.AddScoped<AnimalService>();
 builder.Services.AddScoped<ApplicationService>();
+builder.Services.AddScoped<AuthService>();
+builder.Services.AddScoped<UserService>();
+builder.Services.AddScoped<TwoFactorService>();
+// Encrypts stored TOTP secrets. Keys: local user profile in development; on App Service the shared, persistent %HOME% storage.
+var dataProtection = builder.Services.AddDataProtection().SetApplicationName("LaikinaLetena.Api");
+if (Environment.GetEnvironmentVariable("WEBSITE_INSTANCE_ID") is not null && Environment.GetEnvironmentVariable("HOME") is { Length: > 0 } home)
+{
+    dataProtection.PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(home, "ASP.NET", "DataProtection-Keys")));
+}
 builder.Services.AddSingleton<TokenService>();
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
 builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
@@ -51,6 +71,21 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
             RoleClaimType = "role",
             ValidAlgorithms = [SecurityAlgorithms.HmacSha256]
         };
+        options.Events = new JwtBearerEvents
+        {
+            // Signature, issuer, audience and lifetime are already valid here; the server-side session decides revocation.
+            OnTokenValidated = async context =>
+            {
+                var principal = context.Principal!;
+                if (!Guid.TryParse(principal.FindFirst(TokenService.SessionClaim)?.Value, out var sessionId) ||
+                    !long.TryParse(principal.FindFirst("sub")?.Value, out var actorId) ||
+                    !await context.HttpContext.RequestServices.GetRequiredService<AuthService>()
+                        .IsSessionActiveAsync(sessionId, actorId, context.HttpContext.RequestAborted))
+                {
+                    context.Fail("Session is not active.");
+                }
+            }
+        };
     });
 builder.Services.AddAuthorization();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
@@ -58,6 +93,7 @@ builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi(options =>
 {
     options.AddDocumentTransformer<Lab1OpenApiTransformer>();
+    options.AddDocumentTransformer<AuthOpenApiTransformer>();
     options.AddDocumentTransformer((document, context, ct) =>
     {
         document.Info.Title = "Laikina letena API";
@@ -69,7 +105,7 @@ builder.Services.AddOpenApi(options =>
             Type = SecuritySchemeType.Http,
             Scheme = "bearer",
             BearerFormat = "JWT",
-            Description = "Įvesti accessToken iš POST /api/auth/login atsakymo, be Bearer priešdėlio."
+            Description = "Įvesti accessToken iš POST /api/auth/login arba /api/auth/refresh atsakymo, be Bearer priešdėlio. Po logout tos sesijos tokenas atmetamas."
         };
         return Task.CompletedTask;
     });
@@ -89,7 +125,10 @@ builder.Services.AddOpenApi(options =>
 builder.Services.AddControllers().AddJsonOptions(options =>
     options.JsonSerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow);
 var app = builder.Build();
+// Fail fast when the signing secret is missing or weak instead of failing at the first login.
+app.Services.GetRequiredService<TokenService>();
 
+app.UseForwardedHeaders();
 app.UseExceptionHandler();
 app.UseStatusCodePages(async context =>
     await Results.Problem(statusCode: context.HttpContext.Response.StatusCode,

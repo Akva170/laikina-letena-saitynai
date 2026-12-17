@@ -13,6 +13,12 @@ public sealed record AnimalResource(long Id, long ShelterId, string Name, string
 public sealed record ApplicationResource(long Id, long AnimalId, long ApplicantId, DateOnly StartDate, DateOnly EndDate,
     string Phone, string Conditions, string Status, string? DecisionNote,
     DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, Dictionary<string, string> Links);
+public sealed record UserResource(long Id, string Name, string Email, string Role, long? ShelterId, bool TwoFactorEnabled,
+    DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, Dictionary<string, string> Links);
+public sealed record TokenResponse(string AccessToken, string TokenType, DateTimeOffset ExpiresAt,
+    string RefreshToken, DateTimeOffset RefreshTokenExpiresAt);
+public sealed record TwoFactorSetupResponse(string Secret, string OtpauthUri, string Algorithm, int Digits, int Period);
+public sealed record RecoveryCodesResponse(IReadOnlyList<string> RecoveryCodes);
 public sealed record PageResult<T>(IReadOnlyList<T> Items, int Page, int PageSize, int TotalCount, int TotalPages,
     Dictionary<string, string> Links);
 
@@ -31,6 +37,21 @@ public static class Resources
     public static ApplicationResource Application(FosterApplication x) => new(x.Id, x.AnimalId, x.ApplicantId, x.StartDate,
         x.EndDate, x.Phone, x.Conditions, x.Status, x.DecisionNote, x.CreatedAt, x.UpdatedAt,
         new() { ["self"] = $"/api/foster-applications/{x.Id}", ["animal"] = $"/api/animals/{x.AnimalId}", ["status"] = $"/api/foster-applications/{x.Id}/status" });
+
+    // PasswordHash and sessions are never part of a user resource.
+    public static UserResource Me(Actor x) => new(x.Id, x.Name, x.Email, x.Role, x.ShelterId, x.TwoFactorEnabled, x.CreatedAt, x.UpdatedAt,
+        UserLinks(x, "/api/auth/me"));
+    public static UserResource User(Actor x) => new(x.Id, x.Name, x.Email, x.Role, x.ShelterId, x.TwoFactorEnabled, x.CreatedAt, x.UpdatedAt,
+        UserLinks(x, null));
+
+    private static Dictionary<string, string> UserLinks(Actor x, string? self)
+    {
+        var links = new Dictionary<string, string>();
+        // The own profile links to itself; the administrator view links to the role assignment action.
+        if (self is not null) { links["self"] = self; } else { links["role"] = $"/api/users/{x.Id}/role"; }
+        if (x.ShelterId is long shelterId) { links["shelter"] = $"/api/shelters/{shelterId}"; }
+        return links;
+    }
 
     public static async Task<PageResult<TResource>> PageAsync<TEntity, TResource>(IQueryable<TEntity> query,
         PageQuery page, HttpRequest request, Func<TEntity, TResource> map, CancellationToken ct)

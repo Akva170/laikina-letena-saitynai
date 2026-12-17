@@ -11,12 +11,17 @@ public sealed class DatabaseTests : IAsyncLifetime
     public Task DisposeAsync() => database.DisposeAsync();
 
     [Fact]
-    public async Task Initial_migration_is_recorded_in_an_isolated_schema()
+    public async Task Migrations_are_recorded_in_order_in_an_isolated_schema()
     {
         await using var db = database.OpenContext();
-        Assert.Single(await db.Database.GetAppliedMigrationsAsync());
+        Assert.Equal(["20261105145322_InitialSchema", MigrationId("AddAuthSessions"), MigrationId("AddTwoFactor")], await db.Database.GetAppliedMigrationsAsync());
         Assert.Empty(await db.Database.GetPendingMigrationsAsync());
     }
+
+    private static string MigrationId(string name) =>
+        typeof(LaikinaLetena.Api.Data.ShelterDbContext).Assembly.GetTypes()
+            .Select(x => x.GetCustomAttributes(typeof(Microsoft.EntityFrameworkCore.Migrations.MigrationAttribute), false).OfType<Microsoft.EntityFrameworkCore.Migrations.MigrationAttribute>().SingleOrDefault()?.Id)
+            .Single(x => x is not null && x.EndsWith("_" + name, StringComparison.Ordinal))!;
 
     [Fact]
     public async Task Seed_has_meaningful_domain_data_and_is_repeatable()

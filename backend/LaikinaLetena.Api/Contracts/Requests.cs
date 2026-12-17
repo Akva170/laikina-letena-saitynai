@@ -64,10 +64,80 @@ public sealed class DecisionRequest
     [StringLength(2000)] public string? Reason { get; set; }
 }
 
-public sealed class LoginRequest
+public static class TwoFactorFormats
+{
+    public const string Code = "^[0-9]{6}$";
+    public const string Recovery = "^[A-Za-z2-7]{5}-?[A-Za-z2-7]{5}$";
+    public const string OneProof = "Nurodyti tik vieną: twoFactorCode arba recoveryCode.";
+}
+
+// twoFactorCode / recoveryCode are needed only for accounts with 2FA enabled.
+public sealed class LoginRequest : IValidatableObject
 {
     [Required, EmailAddress, StringLength(254)] public string Email { get; set; } = "";
     [Required, StringLength(200)] public string Password { get; set; } = "";
+    [RegularExpression(TwoFactorFormats.Code)] public string? TwoFactorCode { get; set; }
+    [RegularExpression(TwoFactorFormats.Recovery)] public string? RecoveryCode { get; set; }
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext context)
+    {
+        if (TwoFactorCode is not null && RecoveryCode is not null)
+        {
+            yield return new(TwoFactorFormats.OneProof, [nameof(TwoFactorCode), nameof(RecoveryCode)]);
+        }
+    }
+}
+
+public sealed class TwoFactorCodeRequest
+{
+    [Required, RegularExpression(TwoFactorFormats.Code)] public string Code { get; set; } = "";
+}
+
+// Turning 2FA off needs the password and a current second factor, not only a (possibly stolen) access token.
+public sealed class TwoFactorDisableRequest : IValidatableObject
+{
+    [Required, StringLength(200)] public string Password { get; set; } = "";
+    [RegularExpression(TwoFactorFormats.Code)] public string? TwoFactorCode { get; set; }
+    [RegularExpression(TwoFactorFormats.Recovery)] public string? RecoveryCode { get; set; }
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext context)
+    {
+        if ((TwoFactorCode is null) == (RecoveryCode is null))
+        {
+            yield return new(TwoFactorFormats.OneProof, [nameof(TwoFactorCode), nameof(RecoveryCode)]);
+        }
+    }
+}
+
+// Public registration has no role / shelter fields; unknown JSON members are rejected before binding.
+public sealed class RegisterRequest
+{
+    [Required, StringLength(120, MinimumLength = 2)] public string Name { get; set; } = "";
+    [Required, EmailAddress, StringLength(254)] public string Email { get; set; } = "";
+    [Required, StringLength(128, MinimumLength = 12)] public string Password { get; set; } = "";
+}
+
+public sealed class RefreshRequest
+{
+    [Required, StringLength(100, MinimumLength = 1)] public string RefreshToken { get; set; } = "";
+}
+
+public sealed class RoleAssignmentRequest : IValidatableObject
+{
+    [Required, RegularExpression("^(administrator|shelterStaff|caregiver)$")] public string Role { get; set; } = "";
+    [Range(1, long.MaxValue)] public long? ShelterId { get; set; }
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext context)
+    {
+        if (Role == "shelterStaff" && ShelterId is null)
+        {
+            yield return new("Darbuotojui būtina nurodyti shelterId.", [nameof(ShelterId)]);
+        }
+        if (Role != "shelterStaff" && ShelterId is not null)
+        {
+            yield return new("shelterId nurodomas tik shelterStaff rolei.", [nameof(ShelterId)]);
+        }
+    }
 }
 
 public class PageQuery
@@ -89,6 +159,12 @@ public sealed class AnimalQuery : PageQuery
     [RegularExpression("^(dog|cat|other)$")] public string? Species { get; set; }
     [RegularExpression("^(female|male|unknown)$")] public string? Sex { get; set; }
     public bool? AcceptingApplications { get; set; }
+}
+
+public sealed class UserQuery : PageQuery
+{
+    [RegularExpression("^(administrator|shelterStaff|caregiver)$")] public string? Role { get; set; }
+    [Range(1, long.MaxValue)] public long? ShelterId { get; set; }
 }
 
 public sealed class ApplicationQuery : PageQuery

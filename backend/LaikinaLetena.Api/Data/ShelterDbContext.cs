@@ -12,6 +12,9 @@ public sealed class ShelterDbContext(DbContextOptions<ShelterDbContext> options,
     public DbSet<Animal> Animals => Set<Animal>();
     public DbSet<FosterApplication> Applications => Set<FosterApplication>();
     public DbSet<Actor> Actors => Set<Actor>();
+    public DbSet<AuthSession> AuthSessions => Set<AuthSession>();
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<RecoveryCode> RecoveryCodes => Set<RecoveryCode>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -33,7 +36,31 @@ public sealed class ShelterDbContext(DbContextOptions<ShelterDbContext> options,
             e.Property(x => x.Name).HasMaxLength(120);
             e.Property(x => x.Email).HasMaxLength(254);
             e.Property(x => x.Role).HasMaxLength(30);
+            e.Property(x => x.TwoFactorSecret).HasMaxLength(1000);
+            e.Property(x => x.TwoFactorPendingSecret).HasMaxLength(1000);
             e.HasOne(x => x.Shelter).WithMany().HasForeignKey(x => x.ShelterId).OnDelete(DeleteBehavior.Restrict);
+        });
+        model.Entity<RecoveryCode>(e =>
+        {
+            e.ToTable("recovery_codes");
+            e.Property(x => x.CodeHash).HasMaxLength(32);
+            e.HasIndex(x => new { x.ActorId, x.CodeHash }).IsUnique();
+            e.HasOne(x => x.Actor).WithMany().HasForeignKey(x => x.ActorId).OnDelete(DeleteBehavior.Restrict);
+        });
+        model.Entity<AuthSession>(e =>
+        {
+            e.ToTable("auth_sessions");
+            e.Property(x => x.RevokedReason).HasMaxLength(30);
+            e.HasIndex(x => x.ActorId);
+            e.HasOne(x => x.Actor).WithMany().HasForeignKey(x => x.ActorId).OnDelete(DeleteBehavior.Restrict);
+        });
+        model.Entity<RefreshToken>(e =>
+        {
+            e.ToTable("refresh_tokens");
+            e.Property(x => x.TokenHash).HasMaxLength(32);
+            e.HasIndex(x => x.TokenHash).IsUnique();
+            e.HasIndex(x => x.SessionId);
+            e.HasOne(x => x.Session).WithMany().HasForeignKey(x => x.SessionId).OnDelete(DeleteBehavior.Restrict);
         });
         model.Entity<Animal>(e =>
         {

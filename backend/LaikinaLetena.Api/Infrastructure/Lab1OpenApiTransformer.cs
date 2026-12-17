@@ -6,14 +6,19 @@ using Microsoft.OpenApi.Reader;
 namespace LaikinaLetena.Api.Infrastructure;
 
 // Metadata supplements generated DTOs and routes; exports are never edited independently.
-public sealed class Lab1OpenApiTransformer : IOpenApiDocumentTransformer
+public sealed class Lab1OpenApiTransformer(IConfiguration configuration) : IOpenApiDocumentTransformer
 {
     public Task TransformAsync(OpenApiDocument document, OpenApiDocumentTransformerContext context, CancellationToken ct)
     {
         document.Servers = [new() { Url = "http://localhost:5123", Description = "Vietinė Development aplinka" }];
-        document.Info.Description = "Vietinis LAB 1 REST API. Shelter → Animal → FosterApplication (1:N → 1:N). " +
-            "JWT galioja 15 min.; proceso paleidimas pakeičia raktą. Sąrašai rūšiuojami pagal ID; filtrai derinami AND. " +
-            "Tekstai apkarpomi, U+0000 atmetamas. Nežinomi kūno laukai atmetami. Refresh / logout priklauso LAB 2.";
+        // The hosted app lists its own public URL first so Swagger "Try it out" calls it instead of localhost.
+        if (configuration["PublicBaseUrl"] is { Length: > 0 } publicUrl)
+        {
+            document.Servers.Insert(0, new() { Url = publicUrl.TrimEnd('/'), Description = "Publikuota Azure App Service aplinka" });
+        }
+        document.Info.Description = "Vietinis LAB 1–2 REST API. Shelter → Animal → FosterApplication (1:N → 1:N). " +
+            "Access JWT galioja 15 min., refresh tokenas 7 d. su rotacija; logout atšaukia sesiją. Sąrašai rūšiuojami pagal ID; filtrai derinami AND. " +
+            "Tekstai apkarpomi, U+0000 atmetamas. Nežinomi kūno laukai atmetami.";
         var schemas = document.Components!.Schemas!;
         foreach (var name in new[] { "AnimalRequest", "AnimalResource", "AnimalPatch" })
         {
@@ -30,9 +35,6 @@ public sealed class Lab1OpenApiTransformer : IOpenApiDocumentTransformer
         schemas["ApiProblem"] = Schema("""
             {"type":"object","properties":{"type":{"type":["string","null"]},"title":{"type":["string","null"]},"status":{"type":"integer"},"detail":{"type":["string","null"]},"instance":{"type":["string","null"]},"errors":{"type":"object","additionalProperties":{"type":"array","items":{"type":"string"}}},"traceId":{"type":"string"}}}
             """, document);
-        schemas["LoginResponse"] = Schema("""
-            {"type":"object","required":["accessToken","tokenType","expiresAt"],"properties":{"accessToken":{"type":"string","description":"Pasirašytas JWT su sub / role; galioja 15 min."},"tokenType":{"type":"string","const":"Bearer"},"expiresAt":{"type":"string","format":"date-time"}}}
-            """, document);
         schemas["HealthResponse"] = Schema("""
             {"type":"object","required":["status"],"properties":{"status":{"type":"string","enum":["ok","ready"]}}}
             """, document);
@@ -40,7 +42,7 @@ public sealed class Lab1OpenApiTransformer : IOpenApiDocumentTransformer
         AddPatch("AnimalPatch", "AnimalRequest", ["name", "species", "sex", "birthDate", "description", "photoUrl", "acceptingApplications"]);
         AddPatch("ApplicationPatch", "ApplicationCreateRequest", ["startDate", "endDate", "phone", "conditions"]);
 
-        foreach (var name in new[] { "ShelterRequest", "AnimalRequest", "ApplicationCreateRequest", "DecisionRequest", "LoginRequest" })
+        foreach (var name in new[] { "ShelterRequest", "AnimalRequest", "ApplicationCreateRequest", "DecisionRequest" })
         {
             if (schemas[name] is OpenApiSchema schema)
             {
@@ -55,7 +57,6 @@ public sealed class Lab1OpenApiTransformer : IOpenApiDocumentTransformer
                     "AnimalRequest" => "shelterId > 0. Gimimo data ne ateityje; photoUrl tik HTTP(S) arba vietinis / kelias (ne //). Nenurodžius species=other, sex=unknown, acceptingApplications=true.",
                     "ApplicationCreateRequest" => "endDate > startDate, pradžia ne 0001-01-01. Savininką nustato serveris; nauja būsena pending. Praeities datos savaime nedraudžiamos.",
                     "DecisionRequest" => "pending → approved / rejected; approved → cancelled / completed. rejected / cancelled būtina netuščia reason. Patvirtinimas uždaro priėmimą; užbaigimas jo neatidaro.",
-                    "LoginRequest" => "Vietinė paskyra; password tarpai išsaugomi. Pavyzdžio slaptažodis yra sintetinis ir netinka tikram prisijungimui.",
                     _ => "Visi šeši laukai privalomi; tekstai prieš validavimą apkarpomi."
                 };
             }
@@ -68,18 +69,19 @@ public sealed class Lab1OpenApiTransformer : IOpenApiDocumentTransformer
 
         foreach (var (path, pathItem) in document.Paths)
         {
+            // Authentication and user administration operations are described by AuthOpenApiTransformer.
+            if (AuthOpenApiTransformer.Handles(path)) { continue; }
             foreach (var (method, operation) in pathItem.Operations!)
             {
                 var verb = method.ToString().ToUpperInvariant();
                 var health = path.StartsWith("/health", StringComparison.Ordinal);
-                var login = path == "/api/auth/login";
                 var application = path.Contains("foster-applications", StringComparison.Ordinal);
                 var entity = application ? "Application" : path.EndsWith("/animals", StringComparison.Ordinal) || path.StartsWith("/api/animals", StringComparison.Ordinal) ? "Animal" : "Shelter";
                 var list = verb == "GET" && !path.EndsWith("/{id}", StringComparison.Ordinal) && !health;
                 var secured = operation.Security?.Count > 0;
                 var access = Access(path, verb);
                 operation.OperationId = verb.ToLowerInvariant() + path.Replace("/", "_").Replace("{", "").Replace("}", "").Replace("-", "_");
-                operation.Summary = health ? (path == "/health" ? "Proceso gyvybingumas" : "DB ir migracijų parengtis") : login ? "Vietinis prisijungimas" :
+                operation.Summary = health ? (path == "/health" ? "Proceso gyvybingumas" : "DB ir migracijų parengtis") :
                     $"{(verb switch { "GET" => list ? "Gauti sąrašą" : "Gauti įrašą", "POST" => "Sukurti įrašą", "PATCH" => path.EndsWith("/status", StringComparison.Ordinal) ? "Priimti sprendimą" : "Dalinis keitimas", "DELETE" => "Pašalinti įrašą", _ => throw new InvalidOperationException(verb) })}: {entity}";
                 operation.Description = access + (list ? " Puslapiai nuo 1, pageSize 1–100 (numatyta 20); AND filtrai, ID didėjimo tvarka. Tuščias puslapis grąžina 200. links išlaiko filtrus." : "") +
                     (path.Contains("/shelters/{shelterId}", StringComparison.Ordinal) ? " Tikrinama URL tėvo ir vaiko priklausomybė; nesusiję egzistuojantys ID → 404." : "") +
@@ -103,7 +105,6 @@ public sealed class Lab1OpenApiTransformer : IOpenApiDocumentTransformer
                 var resource = entity + "Resource";
                 var example = ResourceExample(entity);
                 if (health) { resource = "HealthResponse"; example = new JsonObject { ["status"] = path == "/health" ? "ok" : "ready" }; }
-                else if (login) { resource = "LoginResponse"; example = JsonNode.Parse("""{"accessToken":"synthetic.jwt.example","tokenType":"Bearer","expiresAt":"2026-12-17T12:15:00Z"}"""); }
                 else if (list)
                 {
                     resource = "PageResultOf" + entity + "Resource";
@@ -123,7 +124,7 @@ public sealed class Lab1OpenApiTransformer : IOpenApiDocumentTransformer
                     var patchExample = RequestExample(path.EndsWith("/status", StringComparison.Ordinal) ? "DecisionRequest" : entity + "Patch");
                     foreach (var (key, value) in patchExample.AsObject()) { example![key == "reason" ? "decisionNote" : key] = value?.DeepClone(); }
                 }
-                var success = verb == "POST" && !login ? "201" : verb == "DELETE" ? "204" : "200";
+                var success = verb == "POST" ? "201" : verb == "DELETE" ? "204" : "200";
                 operation.Responses = new OpenApiResponses { [success] = success == "204" ? new() { Description = "Pašalinta; kūnas tuščias, Content-Type nėra." } : Response(resource, example, "application/json", "Sėkmė", document) };
                 if (success == "201")
                 {
@@ -132,10 +133,10 @@ public sealed class Lab1OpenApiTransformer : IOpenApiDocumentTransformer
                 }
                 var codes = new HashSet<int>();
                 if (!health) { codes.UnionWith([400, 500]); }
-                if (secured || login) { codes.Add(401); }
+                if (secured) { codes.Add(401); }
                 if (secured) { codes.Add(403); }
-                if (!health && !login && (!list || path.Contains('{'))) { codes.Add(404); }
-                if (!login && (verb == "DELETE" || entity != "Shelter" && (verb is "POST" or "PATCH"))) { codes.Add(409); }
+                if (!health && (!list || path.Contains('{'))) { codes.Add(404); }
+                if ((verb == "DELETE" || entity != "Shelter" && (verb is "POST" or "PATCH"))) { codes.Add(409); }
                 if (verb is "POST" or "PATCH") { codes.Add(415); }
                 if (path == "/health/ready") { codes.Add(503); }
                 foreach (var code in codes.Order())
@@ -154,7 +155,7 @@ public sealed class Lab1OpenApiTransformer : IOpenApiDocumentTransformer
                 }
                 if (verb is "POST" or "PATCH")
                 {
-                    var requestSchema = login ? "LoginRequest" : path.EndsWith("/status", StringComparison.Ordinal) ? "DecisionRequest" : verb == "PATCH" ? entity + "Patch" : entity == "Application" ? "ApplicationCreateRequest" : entity + "Request";
+                    var requestSchema = path.EndsWith("/status", StringComparison.Ordinal) ? "DecisionRequest" : verb == "PATCH" ? entity + "Patch" : entity == "Application" ? "ApplicationCreateRequest" : entity + "Request";
                     var requestExample = RequestExample(requestSchema);
                     operation.RequestBody = new OpenApiRequestBody
                     {
@@ -201,7 +202,6 @@ public sealed class Lab1OpenApiTransformer : IOpenApiDocumentTransformer
     private static string Access(string path, string verb)
     {
         if (path.StartsWith("/health", StringComparison.Ordinal)) { return "Vieša diagnostika, be prisijungimo. Readiness nekeičia duomenų."; }
-        if (path == "/api/auth/login") { return "Vieša; email / password. Neteisingi prisijungimo duomenys → 401. Slaptažodžiai / tokenai nesaugomi eksporte."; }
         if (path.Contains("foster-applications", StringComparison.Ordinal))
         {
             return verb switch
@@ -252,7 +252,6 @@ public sealed class Lab1OpenApiTransformer : IOpenApiDocumentTransformer
         "AnimalPatch" => """{"name":"Amsiukas","birthDate":null}""",
         "ApplicationPatch" => """{"conditions":"Saugi namų aplinka ir kasdienė priežiūra."}""",
         "DecisionRequest" => """{"status":"rejected","reason":"Šiuo metu nėra tinkamų globos sąlygų."}""",
-        "LoginRequest" => """{"email":"admin@example.test","password":"synthetic-example-only"}""",
         _ => throw new InvalidOperationException(schema)
     })!;
 
