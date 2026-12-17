@@ -1,0 +1,4234 @@
+openapi: '3.1.1'
+info:
+  title: Laikina letena API
+  description: 'Vietinis LAB 1–2 REST API. Shelter → Animal → FosterApplication (1:N → 1:N). Access JWT galioja 15 min., refresh tokenas 7 d. su rotacija; logout atšaukia sesiją. Sąrašai rūšiuojami pagal ID; filtrai derinami AND. Tekstai apkarpomi, U+0000 atmetamas. Nežinomi kūno laukai atmetami.'
+  version: v1
+servers:
+  - url: http://localhost:5123
+    description: Vietinė Development aplinka
+paths:
+  /health:
+    get:
+      tags:
+        - LaikinaLetena.Api
+      summary: Proceso gyvybingumas
+      description: 'Vieša diagnostika, be prisijungimo. Readiness nekeičia duomenų.'
+      operationId: get_health
+      responses:
+        '200':
+          description: Sėkmė
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              example:
+                status: ok
+  /health/ready:
+    get:
+      tags:
+        - LaikinaLetena.Api
+      summary: DB ir migracijų parengtis
+      description: 'Vieša diagnostika, be prisijungimo. Readiness nekeičia duomenų.'
+      operationId: get_health_ready
+      responses:
+        '200':
+          description: Sėkmė
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              example:
+                status: ready
+        '503':
+          description: 'Duomenų bazė neparengta: nepasiekiama arba yra nepritaikytų migracijų.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 503
+                title: Duomenų bazė neparengta
+  /api/animals:
+    get:
+      tags:
+        - Animals
+      summary: 'Gauti sąrašą: Animal'
+      description: 'Vieša operacija, Bearer nereikalingas. Puslapiai nuo 1, pageSize 1–100 (numatyta 20); AND filtrai, ID didėjimo tvarka. Tuščias puslapis grąžina 200. links išlaiko filtrus.'
+      operationId: get_api_animals
+      parameters:
+        - name: Search
+          in: query
+          description: 'Vardo / pavadinimo arba aprašymo fragmentas, iki 100 simbolių; nejautru raidžių dydžiui.'
+          schema:
+            maxLength: 100
+            minLength: 0
+            type: string
+          example: Amsis
+        - name: ShelterId
+          in: query
+          description: Teigiamas int64 ID. Hierarchiniame kelyje tikrinamas priklausymas tėvui; query ID filtruoja AND principu. Netinkamas skaitinis ID → 400; kelio long šablono neatitinkantis tekstas → 404.
+          schema:
+            maximum: 9223372036854776000
+            minimum: 1
+            pattern: '^-?(?:0|[1-9]\d*)$'
+            type:
+              - integer
+              - string
+            format: int64
+          example: 1
+        - name: Species
+          in: query
+          description: 'dog, cat arba other.'
+          schema:
+            pattern: ^(dog|cat|other)$
+            type: string
+          example: dog
+        - name: Sex
+          in: query
+          description: 'female, male arba unknown.'
+          schema:
+            pattern: ^(female|male|unknown)$
+            type: string
+          example: male
+        - name: AcceptingApplications
+          in: query
+          description: Ar gyvūnui priimamos naujos paraiškos (true / false).
+          schema:
+            type: boolean
+          example: true
+        - name: Page
+          in: query
+          description: 'Puslapis nuo 1; numatyta 1. Už ribų → 200, items tuščias.'
+          schema:
+            maximum: 2147483647
+            minimum: 1
+            pattern: '^-?(?:0|[1-9]\d*)$'
+            type:
+              - integer
+              - string
+            format: int32
+          example: 1
+        - name: PageSize
+          in: query
+          description: Puslapio dydis 1–100; numatyta 20.
+          schema:
+            maximum: 100
+            minimum: 1
+            pattern: '^-?(?:0|[1-9]\d*)$'
+            type:
+              - integer
+              - string
+            format: int32
+          example: 2
+      responses:
+        '200':
+          description: Sėkmė
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageResultOfAnimalResource'
+              example:
+                items:
+                  - shelterId: 1
+                    name: Amsis
+                    species: dog
+                    sex: male
+                    birthDate: '2022-03-01'
+                    description: 'Ramus šuo, laukiantis globos.'
+                    photoUrl: null
+                    acceptingApplications: true
+                    id: 1
+                    createdAt: '2026-12-17T12:00:00Z'
+                    updatedAt: '2026-12-17T12:00:00Z'
+                    shelter:
+                      id: 1
+                      name: Kauno globos namai
+                      city: Kaunas
+                    links:
+                      self: /api/animals/1
+                      shelter: /api/shelters/1
+                      applications: /api/shelters/1/animals/1/foster-applications
+                page: 1
+                pageSize: 20
+                totalCount: 1
+                totalPages: 1
+                links:
+                  self: /api/animals?page=1&pageSize=20
+                  first: /api/animals?page=1&pageSize=20
+                  last: /api/animals?page=1&pageSize=20
+        '400':
+          description: 'Netinkama įvestis: laukai, tipai, datos, ID, filtrai, puslapiai arba trūkstama priežastis.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 400
+                title: Užklausa neįvykdyta
+                instance: /api/animals
+                detail: 'Netinkama įvestis: laukai, tipai, datos, ID, filtrai, puslapiai arba trūkstama priežastis.'
+        '500':
+          description: Užklausos apdoroti nepavyko. Netikėtas serverio sutrikimas; pasiruoštuose scenarijuose laikomas nesėkme.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 500
+                title: Serverio klaida
+                instance: /api/animals
+                detail: Užklausos apdoroti nepavyko.
+    post:
+      tags:
+        - Animals
+      summary: 'Sukurti įrašą: Animal'
+      description: 'Bearer JWT: administrator arba atitinkamai prieglaudai priskirtas shelterStaff.'
+      operationId: post_api_animals
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnimalRequest'
+            example:
+              shelterId: 1
+              name: Amsis
+              species: dog
+              sex: male
+              birthDate: '2022-03-01'
+              description: 'Ramus šuo, laukiantis globos.'
+              photoUrl: null
+              acceptingApplications: true
+          text/json:
+            schema:
+              $ref: '#/components/schemas/AnimalRequest'
+            example:
+              shelterId: 1
+              name: Amsis
+              species: dog
+              sex: male
+              birthDate: '2022-03-01'
+              description: 'Ramus šuo, laukiantis globos.'
+              photoUrl: null
+              acceptingApplications: true
+          application/*+json:
+            schema:
+              $ref: '#/components/schemas/AnimalRequest'
+            example:
+              shelterId: 1
+              name: Amsis
+              species: dog
+              sex: male
+              birthDate: '2022-03-01'
+              description: 'Ramus šuo, laukiantis globos.'
+              photoUrl: null
+              acceptingApplications: true
+        required: true
+      responses:
+        '201':
+          description: Sėkmė
+          headers:
+            Location:
+              description: Sukurto resurso santykinis URI; GET grąžina tą patį įrašą.
+              schema:
+                type: string
+              example: /api/animals/1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnimalResource'
+              example:
+                shelterId: 1
+                name: Amsis
+                species: dog
+                sex: male
+                birthDate: '2022-03-01'
+                description: 'Ramus šuo, laukiantis globos.'
+                photoUrl: null
+                acceptingApplications: true
+                id: 1
+                createdAt: '2026-12-17T12:00:00Z'
+                updatedAt: '2026-12-17T12:00:00Z'
+                shelter:
+                  id: 1
+                  name: Kauno globos namai
+                  city: Kaunas
+                links:
+                  self: /api/animals/1
+                  shelter: /api/shelters/1
+                  applications: /api/shelters/1/animals/1/foster-applications
+        '400':
+          description: 'Netinkama įvestis: laukai, tipai, datos, ID, filtrai, puslapiai arba trūkstama priežastis.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 400
+                title: Užklausa neįvykdyta
+                instance: /api/animals
+                detail: 'Netinkama įvestis: laukai, tipai, datos, ID, filtrai, puslapiai arba trūkstama priežastis.'
+        '401':
+          description: Reikalingas galiojantis prisijungimas.
+          headers:
+            WWW-Authenticate:
+              description: Bearer iššūkis (kai JWT middleware atmeta prisijungimą).
+              schema:
+                type: string
+              example: Bearer
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 401
+                title: Užklausa neįvykdyta
+                instance: /api/animals
+        '403':
+          description: Veiksmas su šiuo ištekliumi neleidžiamas.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 403
+                title: Užklausa neįvykdyta
+                instance: /api/animals
+                detail: Veiksmas su šiuo ištekliumi neleidžiamas.
+        '404':
+          description: Išteklius nerastas nurodytoje apimtyje.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 404
+                title: Užklausa neįvykdyta
+                instance: /api/animals
+                detail: Išteklius nerastas nurodytoje apimtyje.
+        '409':
+          description: Veiksmas pažeistų duomenų ryšį arba būsenos apribojimą.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 409
+                title: Užklausa neįvykdyta
+                instance: /api/animals
+                detail: Veiksmas pažeistų duomenų ryšį arba būsenos apribojimą.
+        '415':
+          description: Kūnui reikalingas palaikomas JSON media tipas.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 415
+                title: Užklausa neįvykdyta
+                instance: /api/animals
+        '500':
+          description: Užklausos apdoroti nepavyko. Netikėtas serverio sutrikimas; pasiruoštuose scenarijuose laikomas nesėkme.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 500
+                title: Serverio klaida
+                instance: /api/animals
+                detail: Užklausos apdoroti nepavyko.
+      security:
+        - Bearer: [ ]
+  '/api/shelters/{shelterId}/animals':
+    get:
+      tags:
+        - Animals
+      summary: 'Gauti sąrašą: Animal'
+      description: 'Vieša operacija, Bearer nereikalingas. Puslapiai nuo 1, pageSize 1–100 (numatyta 20); AND filtrai, ID didėjimo tvarka. Tuščias puslapis grąžina 200. links išlaiko filtrus. Tikrinama URL tėvo ir vaiko priklausomybė; nesusiję egzistuojantys ID → 404.'
+      operationId: get_api_shelters_shelterId_animals
+      parameters:
+        - name: shelterId
+          in: path
+          description: Teigiamas int64 ID. Hierarchiniame kelyje tikrinamas priklausymas tėvui; query ID filtruoja AND principu. Netinkamas skaitinis ID → 400; kelio long šablono neatitinkantis tekstas → 404.
+          required: true
+          schema:
+            pattern: '^-?(?:0|[1-9]\d*)$'
+            type: integer
+            format: int64
+          example: 1
+        - name: Search
+          in: query
+          description: 'Vardo / pavadinimo arba aprašymo fragmentas, iki 100 simbolių; nejautru raidžių dydžiui.'
+          schema:
+            maxLength: 100
+            minLength: 0
+            type: string
+          example: Amsis
+        - name: ShelterId
+          in: query
+          description: Teigiamas int64 ID. Hierarchiniame kelyje tikrinamas priklausymas tėvui; query ID filtruoja AND principu. Netinkamas skaitinis ID → 400; kelio long šablono neatitinkantis tekstas → 404.
+          schema:
+            maximum: 9223372036854776000
+            minimum: 1
+            pattern: '^-?(?:0|[1-9]\d*)$'
+            type:
+              - integer
+              - string
+            format: int64
+          example: 1
+        - name: Species
+          in: query
+          description: 'dog, cat arba other.'
+          schema:
+            pattern: ^(dog|cat|other)$
+            type: string
+          example: dog
+        - name: Sex
+          in: query
+          description: 'female, male arba unknown.'
+          schema:
+            pattern: ^(female|male|unknown)$
+            type: string
+          example: male
+        - name: AcceptingApplications
+          in: query
+          description: Ar gyvūnui priimamos naujos paraiškos (true / false).
+          schema:
+            type: boolean
+          example: true
+        - name: Page
+          in: query
+          description: 'Puslapis nuo 1; numatyta 1. Už ribų → 200, items tuščias.'
+          schema:
+            maximum: 2147483647
+            minimum: 1
+            pattern: '^-?(?:0|[1-9]\d*)$'
+            type:
+              - integer
+              - string
+            format: int32
+          example: 1
+        - name: PageSize
+          in: query
+          description: Puslapio dydis 1–100; numatyta 20.
+          schema:
+            maximum: 100
+            minimum: 1
+            pattern: '^-?(?:0|[1-9]\d*)$'
+            type:
+              - integer
+              - string
+            format: int32
+          example: 2
+      responses:
+        '200':
+          description: Sėkmė
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageResultOfAnimalResource'
+              example:
+                items:
+                  - shelterId: 1
+                    name: Amsis
+                    species: dog
+                    sex: male
+                    birthDate: '2022-03-01'
+                    description: 'Ramus šuo, laukiantis globos.'
+                    photoUrl: null
+                    acceptingApplications: true
+                    id: 1
+                    createdAt: '2026-12-17T12:00:00Z'
+                    updatedAt: '2026-12-17T12:00:00Z'
+                    shelter:
+                      id: 1
+                      name: Kauno globos namai
+                      city: Kaunas
+                    links:
+                      self: /api/animals/1
+                      shelter: /api/shelters/1
+                      applications: /api/shelters/1/animals/1/foster-applications
+                page: 1
+                pageSize: 20
+                totalCount: 1
+                totalPages: 1
+                links:
+                  self: /api/shelters/1/animals?page=1&pageSize=20
+                  first: /api/shelters/1/animals?page=1&pageSize=20
+                  last: /api/shelters/1/animals?page=1&pageSize=20
+        '400':
+          description: 'Netinkama įvestis: laukai, tipai, datos, ID, filtrai, puslapiai arba trūkstama priežastis.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 400
+                title: Užklausa neįvykdyta
+                instance: /api/shelters/1/animals
+                detail: 'Netinkama įvestis: laukai, tipai, datos, ID, filtrai, puslapiai arba trūkstama priežastis.'
+        '404':
+          description: Išteklius nerastas nurodytoje apimtyje.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 404
+                title: Užklausa neįvykdyta
+                instance: /api/shelters/1/animals
+                detail: Išteklius nerastas nurodytoje apimtyje.
+        '500':
+          description: Užklausos apdoroti nepavyko. Netikėtas serverio sutrikimas; pasiruoštuose scenarijuose laikomas nesėkme.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 500
+                title: Serverio klaida
+                instance: /api/shelters/1/animals
+                detail: Užklausos apdoroti nepavyko.
+  '/api/animals/{id}':
+    get:
+      tags:
+        - Animals
+      summary: 'Gauti įrašą: Animal'
+      description: 'Vieša operacija, Bearer nereikalingas.'
+      operationId: get_api_animals_id
+      parameters:
+        - name: id
+          in: path
+          description: Teigiamas int64 ID. Hierarchiniame kelyje tikrinamas priklausymas tėvui; query ID filtruoja AND principu. Netinkamas skaitinis ID → 400; kelio long šablono neatitinkantis tekstas → 404.
+          required: true
+          schema:
+            pattern: '^-?(?:0|[1-9]\d*)$'
+            type: integer
+            format: int64
+          example: 1
+      responses:
+        '200':
+          description: Sėkmė
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnimalResource'
+              example:
+                shelterId: 1
+                name: Amsis
+                species: dog
+                sex: male
+                birthDate: '2022-03-01'
+                description: 'Ramus šuo, laukiantis globos.'
+                photoUrl: null
+                acceptingApplications: true
+                id: 1
+                createdAt: '2026-12-17T12:00:00Z'
+                updatedAt: '2026-12-17T12:00:00Z'
+                shelter:
+                  id: 1
+                  name: Kauno globos namai
+                  city: Kaunas
+                links:
+                  self: /api/animals/1
+                  shelter: /api/shelters/1
+                  applications: /api/shelters/1/animals/1/foster-applications
+        '400':
+          description: 'Netinkama įvestis: laukai, tipai, datos, ID, filtrai, puslapiai arba trūkstama priežastis.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 400
+                title: Užklausa neįvykdyta
+                instance: /api/animals/1
+                detail: 'Netinkama įvestis: laukai, tipai, datos, ID, filtrai, puslapiai arba trūkstama priežastis.'
+        '404':
+          description: Išteklius nerastas nurodytoje apimtyje.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 404
+                title: Užklausa neįvykdyta
+                instance: /api/animals/1
+                detail: Išteklius nerastas nurodytoje apimtyje.
+        '500':
+          description: Užklausos apdoroti nepavyko. Netikėtas serverio sutrikimas; pasiruoštuose scenarijuose laikomas nesėkme.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 500
+                title: Serverio klaida
+                instance: /api/animals/1
+                detail: Užklausos apdoroti nepavyko.
+    patch:
+      tags:
+        - Animals
+      summary: 'Dalinis keitimas: Animal'
+      description: 'Bearer JWT: administrator arba atitinkamai prieglaudai priskirtas shelterStaff. Nepateikti laukai išlieka; null panaikina tik birthDate / photoUrl. Tuščias objektas, svetimi laukai ar netinkamas tipas → 400. Tai application/json, ne JSON Patch.'
+      operationId: patch_api_animals_id
+      parameters:
+        - name: id
+          in: path
+          description: Teigiamas int64 ID. Hierarchiniame kelyje tikrinamas priklausymas tėvui; query ID filtruoja AND principu. Netinkamas skaitinis ID → 400; kelio long šablono neatitinkantis tekstas → 404.
+          required: true
+          schema:
+            pattern: '^-?(?:0|[1-9]\d*)$'
+            type: integer
+            format: int64
+          example: 1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnimalPatch'
+            example:
+              name: Amsiukas
+              birthDate: null
+          text/json:
+            schema:
+              $ref: '#/components/schemas/AnimalPatch'
+            example:
+              name: Amsiukas
+              birthDate: null
+          application/*+json:
+            schema:
+              $ref: '#/components/schemas/AnimalPatch'
+            example:
+              name: Amsiukas
+              birthDate: null
+        required: true
+      responses:
+        '200':
+          description: Sėkmė
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnimalResource'
+              example:
+                shelterId: 1
+                name: Amsiukas
+                species: dog
+                sex: male
+                birthDate: null
+                description: 'Ramus šuo, laukiantis globos.'
+                photoUrl: null
+                acceptingApplications: true
+                id: 1
+                createdAt: '2026-12-17T12:00:00Z'
+                updatedAt: '2026-12-17T12:00:00Z'
+                shelter:
+                  id: 1
+                  name: Kauno globos namai
+                  city: Kaunas
+                links:
+                  self: /api/animals/1
+                  shelter: /api/shelters/1
+                  applications: /api/shelters/1/animals/1/foster-applications
+        '400':
+          description: 'Netinkama įvestis: laukai, tipai, datos, ID, filtrai, puslapiai arba trūkstama priežastis.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 400
+                title: Užklausa neįvykdyta
+                instance: /api/animals/1
+                detail: 'Netinkama įvestis: laukai, tipai, datos, ID, filtrai, puslapiai arba trūkstama priežastis.'
+        '401':
+          description: Reikalingas galiojantis prisijungimas.
+          headers:
+            WWW-Authenticate:
+              description: Bearer iššūkis (kai JWT middleware atmeta prisijungimą).
+              schema:
+                type: string
+              example: Bearer
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 401
+                title: Užklausa neįvykdyta
+                instance: /api/animals/1
+        '403':
+          description: Veiksmas su šiuo ištekliumi neleidžiamas.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 403
+                title: Užklausa neįvykdyta
+                instance: /api/animals/1
+                detail: Veiksmas su šiuo ištekliumi neleidžiamas.
+        '404':
+          description: Išteklius nerastas nurodytoje apimtyje.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 404
+                title: Užklausa neįvykdyta
+                instance: /api/animals/1
+                detail: Išteklius nerastas nurodytoje apimtyje.
+        '409':
+          description: Veiksmas pažeistų duomenų ryšį arba būsenos apribojimą.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 409
+                title: Užklausa neįvykdyta
+                instance: /api/animals/1
+                detail: Veiksmas pažeistų duomenų ryšį arba būsenos apribojimą.
+        '415':
+          description: Kūnui reikalingas palaikomas JSON media tipas.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 415
+                title: Užklausa neįvykdyta
+                instance: /api/animals/1
+        '500':
+          description: Užklausos apdoroti nepavyko. Netikėtas serverio sutrikimas; pasiruoštuose scenarijuose laikomas nesėkme.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 500
+                title: Serverio klaida
+                instance: /api/animals/1
+                detail: Užklausos apdoroti nepavyko.
+      security:
+        - Bearer: [ ]
+    delete:
+      tags:
+        - Animals
+      summary: 'Pašalinti įrašą: Animal'
+      description: 'Bearer JWT: administrator arba atitinkamai prieglaudai priskirtas shelterStaff.'
+      operationId: delete_api_animals_id
+      parameters:
+        - name: id
+          in: path
+          description: Teigiamas int64 ID. Hierarchiniame kelyje tikrinamas priklausymas tėvui; query ID filtruoja AND principu. Netinkamas skaitinis ID → 400; kelio long šablono neatitinkantis tekstas → 404.
+          required: true
+          schema:
+            pattern: '^-?(?:0|[1-9]\d*)$'
+            type: integer
+            format: int64
+          example: 1
+      responses:
+        '204':
+          description: 'Pašalinta; kūnas tuščias, Content-Type nėra.'
+        '400':
+          description: 'Netinkama įvestis: laukai, tipai, datos, ID, filtrai, puslapiai arba trūkstama priežastis.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 400
+                title: Užklausa neįvykdyta
+                instance: /api/animals/1
+                detail: 'Netinkama įvestis: laukai, tipai, datos, ID, filtrai, puslapiai arba trūkstama priežastis.'
+        '401':
+          description: Reikalingas galiojantis prisijungimas.
+          headers:
+            WWW-Authenticate:
+              description: Bearer iššūkis (kai JWT middleware atmeta prisijungimą).
+              schema:
+                type: string
+              example: Bearer
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 401
+                title: Užklausa neįvykdyta
+                instance: /api/animals/1
+        '403':
+          description: Veiksmas su šiuo ištekliumi neleidžiamas.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 403
+                title: Užklausa neįvykdyta
+                instance: /api/animals/1
+                detail: Veiksmas su šiuo ištekliumi neleidžiamas.
+        '404':
+          description: Išteklius nerastas nurodytoje apimtyje.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 404
+                title: Užklausa neįvykdyta
+                instance: /api/animals/1
+                detail: Išteklius nerastas nurodytoje apimtyje.
+        '409':
+          description: Veiksmas pažeistų duomenų ryšį arba būsenos apribojimą.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 409
+                title: Užklausa neįvykdyta
+                instance: /api/animals/1
+                detail: Veiksmas pažeistų duomenų ryšį arba būsenos apribojimą.
+        '500':
+          description: Užklausos apdoroti nepavyko. Netikėtas serverio sutrikimas; pasiruoštuose scenarijuose laikomas nesėkme.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 500
+                title: Serverio klaida
+                instance: /api/animals/1
+                detail: Užklausos apdoroti nepavyko.
+      security:
+        - Bearer: [ ]
+  /api/foster-applications:
+    get:
+      tags:
+        - Applications
+      summary: 'Gauti sąrašą: Application'
+      description: 'Bearer JWT: administrator – visos; shelterStaff – savo prieglaudos; caregiver – tik savo. Svetima detalė → 403; sąrašai apribojami. Puslapiai nuo 1, pageSize 1–100 (numatyta 20); AND filtrai, ID didėjimo tvarka. Tuščias puslapis grąžina 200. links išlaiko filtrus.'
+      operationId: get_api_foster_applications
+      parameters:
+        - name: AnimalId
+          in: query
+          description: Teigiamas int64 ID. Hierarchiniame kelyje tikrinamas priklausymas tėvui; query ID filtruoja AND principu. Netinkamas skaitinis ID → 400; kelio long šablono neatitinkantis tekstas → 404.
+          schema:
+            maximum: 9223372036854776000
+            minimum: 1
+            pattern: '^-?(?:0|[1-9]\d*)$'
+            type:
+              - integer
+              - string
+            format: int64
+          example: 1
+        - name: ShelterId
+          in: query
+          description: Teigiamas int64 ID. Hierarchiniame kelyje tikrinamas priklausymas tėvui; query ID filtruoja AND principu. Netinkamas skaitinis ID → 400; kelio long šablono neatitinkantis tekstas → 404.
+          schema:
+            maximum: 9223372036854776000
+            minimum: 1
+            pattern: '^-?(?:0|[1-9]\d*)$'
+            type:
+              - integer
+              - string
+            format: int64
+          example: 1
+        - name: Status
+          in: query
+          description: 'pending, approved, rejected, cancelled arba completed.'
+          schema:
+            pattern: ^(pending|approved|rejected|cancelled|completed)$
+            type: string
+          example: pending
+        - name: Page
+          in: query
+          description: 'Puslapis nuo 1; numatyta 1. Už ribų → 200, items tuščias.'
+          schema:
+            maximum: 2147483647
+            minimum: 1
+            pattern: '^-?(?:0|[1-9]\d*)$'
+            type:
+              - integer
+              - string
+            format: int32
+          example: 1
+        - name: PageSize
+          in: query
+          description: Puslapio dydis 1–100; numatyta 20.
+          schema:
+            maximum: 100
+            minimum: 1
+            pattern: '^-?(?:0|[1-9]\d*)$'
+            type:
+              - integer
+              - string
+            format: int32
+          example: 2
+      responses:
+        '200':
+          description: Sėkmė
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageResultOfApplicationResource'
+              example:
+                items:
+                  - animalId: 1
+                    startDate: '2027-01-10'
+                    endDate: '2027-01-24'
+                    phone: '+37060012345'
+                    conditions: Atskiras kambarys ir kasdienė priežiūra.
+                    id: 1
+                    createdAt: '2026-12-17T12:00:00Z'
+                    updatedAt: '2026-12-17T12:00:00Z'
+                    applicantId: 4
+                    status: pending
+                    decisionNote: null
+                    links:
+                      self: /api/foster-applications/1
+                      animal: /api/animals/1
+                      status: /api/foster-applications/1/status
+                page: 1
+                pageSize: 20
+                totalCount: 1
+                totalPages: 1
+                links:
+                  self: /api/foster-applications?page=1&pageSize=20
+                  first: /api/foster-applications?page=1&pageSize=20
+                  last: /api/foster-applications?page=1&pageSize=20
+        '400':
+          description: 'Netinkama įvestis: laukai, tipai, datos, ID, filtrai, puslapiai arba trūkstama priežastis.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 400
+                title: Užklausa neįvykdyta
+                instance: /api/foster-applications
+                detail: 'Netinkama įvestis: laukai, tipai, datos, ID, filtrai, puslapiai arba trūkstama priežastis.'
+        '401':
+          description: Reikalingas galiojantis prisijungimas.
+          headers:
+            WWW-Authenticate:
+              description: Bearer iššūkis (kai JWT middleware atmeta prisijungimą).
+              schema:
+                type: string
+              example: Bearer
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 401
+                title: Užklausa neįvykdyta
+                instance: /api/foster-applications
+        '403':
+          description: Veiksmas su šiuo ištekliumi neleidžiamas.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 403
+                title: Užklausa neįvykdyta
+                instance: /api/foster-applications
+                detail: Veiksmas su šiuo ištekliumi neleidžiamas.
+        '500':
+          description: Užklausos apdoroti nepavyko. Netikėtas serverio sutrikimas; pasiruoštuose scenarijuose laikomas nesėkme.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 500
+                title: Serverio klaida
+                instance: /api/foster-applications
+                detail: Užklausos apdoroti nepavyko.
+      security:
+        - Bearer: [ ]
+    post:
+      tags:
+        - Applications
+      summary: 'Sukurti įrašą: Application'
+      description: 'Bearer JWT: tik caregiver. applicantId nustatomas serveryje.'
+      operationId: post_api_foster_applications
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApplicationCreateRequest'
+            example:
+              animalId: 1
+              startDate: '2027-01-10'
+              endDate: '2027-01-24'
+              phone: '+37060012345'
+              conditions: Atskiras kambarys ir kasdienė priežiūra.
+          text/json:
+            schema:
+              $ref: '#/components/schemas/ApplicationCreateRequest'
+            example:
+              animalId: 1
+              startDate: '2027-01-10'
+              endDate: '2027-01-24'
+              phone: '+37060012345'
+              conditions: Atskiras kambarys ir kasdienė priežiūra.
+          application/*+json:
+            schema:
+              $ref: '#/components/schemas/ApplicationCreateRequest'
+            example:
+              animalId: 1
+              startDate: '2027-01-10'
+              endDate: '2027-01-24'
+              phone: '+37060012345'
+              conditions: Atskiras kambarys ir kasdienė priežiūra.
+        required: true
+      responses:
+        '201':
+          description: Sėkmė
+          headers:
+            Location:
+              description: Sukurto resurso santykinis URI; GET grąžina tą patį įrašą.
+              schema:
+                type: string
+              example: /api/foster-applications/1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationResource'
+              example:
+                animalId: 1
+                startDate: '2027-01-10'
+                endDate: '2027-01-24'
+                phone: '+37060012345'
+                conditions: Atskiras kambarys ir kasdienė priežiūra.
+                id: 1
+                createdAt: '2026-12-17T12:00:00Z'
+                updatedAt: '2026-12-17T12:00:00Z'
+                applicantId: 4
+                status: pending
+                decisionNote: null
+                links:
+                  self: /api/foster-applications/1
+                  animal: /api/animals/1
+                  status: /api/foster-applications/1/status
+        '400':
+          description: 'Netinkama įvestis: laukai, tipai, datos, ID, filtrai, puslapiai arba trūkstama priežastis.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 400
+                title: Užklausa neįvykdyta
+                instance: /api/foster-applications
+                detail: 'Netinkama įvestis: laukai, tipai, datos, ID, filtrai, puslapiai arba trūkstama priežastis.'
+        '401':
+          description: Reikalingas galiojantis prisijungimas.
+          headers:
+            WWW-Authenticate:
+              description: Bearer iššūkis (kai JWT middleware atmeta prisijungimą).
+              schema:
+                type: string
+              example: Bearer
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 401
+                title: Užklausa neįvykdyta
+                instance: /api/foster-applications
+        '403':
+          description: Veiksmas su šiuo ištekliumi neleidžiamas.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 403
+                title: Užklausa neįvykdyta
+                instance: /api/foster-applications
+                detail: Veiksmas su šiuo ištekliumi neleidžiamas.
+        '404':
+          description: Išteklius nerastas nurodytoje apimtyje.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 404
+                title: Užklausa neįvykdyta
+                instance: /api/foster-applications
+                detail: Išteklius nerastas nurodytoje apimtyje.
+        '409':
+          description: Veiksmas pažeistų duomenų ryšį arba būsenos apribojimą.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 409
+                title: Užklausa neįvykdyta
+                instance: /api/foster-applications
+                detail: Veiksmas pažeistų duomenų ryšį arba būsenos apribojimą.
+        '415':
+          description: Kūnui reikalingas palaikomas JSON media tipas.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 415
+                title: Užklausa neįvykdyta
+                instance: /api/foster-applications
+        '500':
+          description: Užklausos apdoroti nepavyko. Netikėtas serverio sutrikimas; pasiruoštuose scenarijuose laikomas nesėkme.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 500
+                title: Serverio klaida
+                instance: /api/foster-applications
+                detail: Užklausos apdoroti nepavyko.
+      security:
+        - Bearer: [ ]
+  '/api/shelters/{shelterId}/animals/{animalId}/foster-applications':
+    get:
+      tags:
+        - Applications
+      summary: 'Gauti sąrašą: Application'
+      description: 'Bearer JWT: administrator – visos; shelterStaff – savo prieglaudos; caregiver – tik savo. Svetima detalė → 403; sąrašai apribojami. Puslapiai nuo 1, pageSize 1–100 (numatyta 20); AND filtrai, ID didėjimo tvarka. Tuščias puslapis grąžina 200. links išlaiko filtrus. Tikrinama URL tėvo ir vaiko priklausomybė; nesusiję egzistuojantys ID → 404.'
+      operationId: get_api_shelters_shelterId_animals_animalId_foster_applications
+      parameters:
+        - name: shelterId
+          in: path
+          description: Teigiamas int64 ID. Hierarchiniame kelyje tikrinamas priklausymas tėvui; query ID filtruoja AND principu. Netinkamas skaitinis ID → 400; kelio long šablono neatitinkantis tekstas → 404.
+          required: true
+          schema:
+            pattern: '^-?(?:0|[1-9]\d*)$'
+            type: integer
+            format: int64
+          example: 1
+        - name: animalId
+          in: path
+          description: Teigiamas int64 ID. Hierarchiniame kelyje tikrinamas priklausymas tėvui; query ID filtruoja AND principu. Netinkamas skaitinis ID → 400; kelio long šablono neatitinkantis tekstas → 404.
+          required: true
+          schema:
+            pattern: '^-?(?:0|[1-9]\d*)$'
+            type: integer
+            format: int64
+          example: 1
+        - name: AnimalId
+          in: query
+          description: Teigiamas int64 ID. Hierarchiniame kelyje tikrinamas priklausymas tėvui; query ID filtruoja AND principu. Netinkamas skaitinis ID → 400; kelio long šablono neatitinkantis tekstas → 404.
+          schema:
+            maximum: 9223372036854776000
+            minimum: 1
+            pattern: '^-?(?:0|[1-9]\d*)$'
+            type:
+              - integer
+              - string
+            format: int64
+          example: 1
+        - name: ShelterId
+          in: query
+          description: Teigiamas int64 ID. Hierarchiniame kelyje tikrinamas priklausymas tėvui; query ID filtruoja AND principu. Netinkamas skaitinis ID → 400; kelio long šablono neatitinkantis tekstas → 404.
+          schema:
+            maximum: 9223372036854776000
+            minimum: 1
+            pattern: '^-?(?:0|[1-9]\d*)$'
+            type:
+              - integer
+              - string
+            format: int64
+          example: 1
+        - name: Status
+          in: query
+          description: 'pending, approved, rejected, cancelled arba completed.'
+          schema:
+            pattern: ^(pending|approved|rejected|cancelled|completed)$
+            type: string
+          example: pending
+        - name: Page
+          in: query
+          description: 'Puslapis nuo 1; numatyta 1. Už ribų → 200, items tuščias.'
+          schema:
+            maximum: 2147483647
+            minimum: 1
+            pattern: '^-?(?:0|[1-9]\d*)$'
+            type:
+              - integer
+              - string
+            format: int32
+          example: 1
+        - name: PageSize
+          in: query
+          description: Puslapio dydis 1–100; numatyta 20.
+          schema:
+            maximum: 100
+            minimum: 1
+            pattern: '^-?(?:0|[1-9]\d*)$'
+            type:
+              - integer
+              - string
+            format: int32
+          example: 2
+      responses:
+        '200':
+          description: Sėkmė
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageResultOfApplicationResource'
+              example:
+                items:
+                  - animalId: 1
+                    startDate: '2027-01-10'
+                    endDate: '2027-01-24'
+                    phone: '+37060012345'
+                    conditions: Atskiras kambarys ir kasdienė priežiūra.
+                    id: 1
+                    createdAt: '2026-12-17T12:00:00Z'
+                    updatedAt: '2026-12-17T12:00:00Z'
+                    applicantId: 4
+                    status: pending
+                    decisionNote: null
+                    links:
+                      self: /api/foster-applications/1
+                      animal: /api/animals/1
+                      status: /api/foster-applications/1/status
+                page: 1
+                pageSize: 20
+                totalCount: 1
+                totalPages: 1
+                links:
+                  self: /api/shelters/1/animals/1/foster-applications?page=1&pageSize=20
+                  first: /api/shelters/1/animals/1/foster-applications?page=1&pageSize=20
+                  last: /api/shelters/1/animals/1/foster-applications?page=1&pageSize=20
+        '400':
+          description: 'Netinkama įvestis: laukai, tipai, datos, ID, filtrai, puslapiai arba trūkstama priežastis.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 400
+                title: Užklausa neįvykdyta
+                instance: /api/shelters/1/animals/1/foster-applications
+                detail: 'Netinkama įvestis: laukai, tipai, datos, ID, filtrai, puslapiai arba trūkstama priežastis.'
+        '401':
+          description: Reikalingas galiojantis prisijungimas.
+          headers:
+            WWW-Authenticate:
+              description: Bearer iššūkis (kai JWT middleware atmeta prisijungimą).
+              schema:
+                type: string
+              example: Bearer
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 401
+                title: Užklausa neįvykdyta
+                instance: /api/shelters/1/animals/1/foster-applications
+        '403':
+          description: Veiksmas su šiuo ištekliumi neleidžiamas.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 403
+                title: Užklausa neįvykdyta
+                instance: /api/shelters/1/animals/1/foster-applications
+                detail: Veiksmas su šiuo ištekliumi neleidžiamas.
+        '404':
+          description: Išteklius nerastas nurodytoje apimtyje.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 404
+                title: Užklausa neįvykdyta
+                instance: /api/shelters/1/animals/1/foster-applications
+                detail: Išteklius nerastas nurodytoje apimtyje.
+        '500':
+          description: Užklausos apdoroti nepavyko. Netikėtas serverio sutrikimas; pasiruoštuose scenarijuose laikomas nesėkme.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 500
+                title: Serverio klaida
+                instance: /api/shelters/1/animals/1/foster-applications
+                detail: Užklausos apdoroti nepavyko.
+      security:
+        - Bearer: [ ]
+  '/api/foster-applications/{id}':
+    get:
+      tags:
+        - Applications
+      summary: 'Gauti įrašą: Application'
+      description: 'Bearer JWT: administrator – visos; shelterStaff – savo prieglaudos; caregiver – tik savo. Svetima detalė → 403; sąrašai apribojami.'
+      operationId: get_api_foster_applications_id
+      parameters:
+        - name: id
+          in: path
+          description: Teigiamas int64 ID. Hierarchiniame kelyje tikrinamas priklausymas tėvui; query ID filtruoja AND principu. Netinkamas skaitinis ID → 400; kelio long šablono neatitinkantis tekstas → 404.
+          required: true
+          schema:
+            pattern: '^-?(?:0|[1-9]\d*)$'
+            type: integer
+            format: int64
+          example: 1
+      responses:
+        '200':
+          description: Sėkmė
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationResource'
+              example:
+                animalId: 1
+                startDate: '2027-01-10'
+                endDate: '2027-01-24'
+                phone: '+37060012345'
+                conditions: Atskiras kambarys ir kasdienė priežiūra.
+                id: 1
+                createdAt: '2026-12-17T12:00:00Z'
+                updatedAt: '2026-12-17T12:00:00Z'
+                applicantId: 4
+                status: pending
+                decisionNote: null
+                links:
+                  self: /api/foster-applications/1
+                  animal: /api/animals/1
+                  status: /api/foster-applications/1/status
+        '400':
+          description: 'Netinkama įvestis: laukai, tipai, datos, ID, filtrai, puslapiai arba trūkstama priežastis.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 400
+                title: Užklausa neįvykdyta
+                instance: /api/foster-applications/1
+                detail: 'Netinkama įvestis: laukai, tipai, datos, ID, filtrai, puslapiai arba trūkstama priežastis.'
+        '401':
+          description: Reikalingas galiojantis prisijungimas.
+          headers:
+            WWW-Authenticate:
+              description: Bearer iššūkis (kai JWT middleware atmeta prisijungimą).
+              schema:
+                type: string
+              example: Bearer
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 401
+                title: Užklausa neįvykdyta
+                instance: /api/foster-applications/1
+        '403':
+          description: Veiksmas su šiuo ištekliumi neleidžiamas.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 403
+                title: Užklausa neįvykdyta
+                instance: /api/foster-applications/1
+                detail: Veiksmas su šiuo ištekliumi neleidžiamas.
+        '404':
+          description: Išteklius nerastas nurodytoje apimtyje.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 404
+                title: Užklausa neįvykdyta
+                instance: /api/foster-applications/1
+                detail: Išteklius nerastas nurodytoje apimtyje.
+        '500':
+          description: Užklausos apdoroti nepavyko. Netikėtas serverio sutrikimas; pasiruoštuose scenarijuose laikomas nesėkme.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 500
+                title: Serverio klaida
+                instance: /api/foster-applications/1
+                detail: Užklausos apdoroti nepavyko.
+      security:
+        - Bearer: [ ]
+    patch:
+      tags:
+        - Applications
+      summary: 'Dalinis keitimas: Application'
+      description: 'Bearer JWT: administrator arba savininkas caregiver, tik pending. Administrator gali šalinti ir kitas būsenas, išskyrus approved. shelterStaff bendras redagavimas / šalinimas neleidžiamas. Nepateikti laukai išlieka; null panaikina tik birthDate / photoUrl. Tuščias objektas, svetimi laukai ar netinkamas tipas → 400. Tai application/json, ne JSON Patch.'
+      operationId: patch_api_foster_applications_id
+      parameters:
+        - name: id
+          in: path
+          description: Teigiamas int64 ID. Hierarchiniame kelyje tikrinamas priklausymas tėvui; query ID filtruoja AND principu. Netinkamas skaitinis ID → 400; kelio long šablono neatitinkantis tekstas → 404.
+          required: true
+          schema:
+            pattern: '^-?(?:0|[1-9]\d*)$'
+            type: integer
+            format: int64
+          example: 1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApplicationPatch'
+            example:
+              conditions: Saugi namų aplinka ir kasdienė priežiūra.
+          text/json:
+            schema:
+              $ref: '#/components/schemas/ApplicationPatch'
+            example:
+              conditions: Saugi namų aplinka ir kasdienė priežiūra.
+          application/*+json:
+            schema:
+              $ref: '#/components/schemas/ApplicationPatch'
+            example:
+              conditions: Saugi namų aplinka ir kasdienė priežiūra.
+        required: true
+      responses:
+        '200':
+          description: Sėkmė
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationResource'
+              example:
+                animalId: 1
+                startDate: '2027-01-10'
+                endDate: '2027-01-24'
+                phone: '+37060012345'
+                conditions: Saugi namų aplinka ir kasdienė priežiūra.
+                id: 1
+                createdAt: '2026-12-17T12:00:00Z'
+                updatedAt: '2026-12-17T12:00:00Z'
+                applicantId: 4
+                status: pending
+                decisionNote: null
+                links:
+                  self: /api/foster-applications/1
+                  animal: /api/animals/1
+                  status: /api/foster-applications/1/status
+        '400':
+          description: 'Netinkama įvestis: laukai, tipai, datos, ID, filtrai, puslapiai arba trūkstama priežastis.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 400
+                title: Užklausa neįvykdyta
+                instance: /api/foster-applications/1
+                detail: 'Netinkama įvestis: laukai, tipai, datos, ID, filtrai, puslapiai arba trūkstama priežastis.'
+        '401':
+          description: Reikalingas galiojantis prisijungimas.
+          headers:
+            WWW-Authenticate:
+              description: Bearer iššūkis (kai JWT middleware atmeta prisijungimą).
+              schema:
+                type: string
+              example: Bearer
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 401
+                title: Užklausa neįvykdyta
+                instance: /api/foster-applications/1
+        '403':
+          description: Veiksmas su šiuo ištekliumi neleidžiamas.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 403
+                title: Užklausa neįvykdyta
+                instance: /api/foster-applications/1
+                detail: Veiksmas su šiuo ištekliumi neleidžiamas.
+        '404':
+          description: Išteklius nerastas nurodytoje apimtyje.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 404
+                title: Užklausa neįvykdyta
+                instance: /api/foster-applications/1
+                detail: Išteklius nerastas nurodytoje apimtyje.
+        '409':
+          description: Veiksmas pažeistų duomenų ryšį arba būsenos apribojimą.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 409
+                title: Užklausa neįvykdyta
+                instance: /api/foster-applications/1
+                detail: Veiksmas pažeistų duomenų ryšį arba būsenos apribojimą.
+        '415':
+          description: Kūnui reikalingas palaikomas JSON media tipas.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 415
+                title: Užklausa neįvykdyta
+                instance: /api/foster-applications/1
+        '500':
+          description: Užklausos apdoroti nepavyko. Netikėtas serverio sutrikimas; pasiruoštuose scenarijuose laikomas nesėkme.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 500
+                title: Serverio klaida
+                instance: /api/foster-applications/1
+                detail: Užklausos apdoroti nepavyko.
+      security:
+        - Bearer: [ ]
+    delete:
+      tags:
+        - Applications
+      summary: 'Pašalinti įrašą: Application'
+      description: 'Bearer JWT: administrator arba savininkas caregiver, tik pending. Administrator gali šalinti ir kitas būsenas, išskyrus approved. shelterStaff bendras redagavimas / šalinimas neleidžiamas.'
+      operationId: delete_api_foster_applications_id
+      parameters:
+        - name: id
+          in: path
+          description: Teigiamas int64 ID. Hierarchiniame kelyje tikrinamas priklausymas tėvui; query ID filtruoja AND principu. Netinkamas skaitinis ID → 400; kelio long šablono neatitinkantis tekstas → 404.
+          required: true
+          schema:
+            pattern: '^-?(?:0|[1-9]\d*)$'
+            type: integer
+            format: int64
+          example: 1
+      responses:
+        '204':
+          description: 'Pašalinta; kūnas tuščias, Content-Type nėra.'
+        '400':
+          description: 'Netinkama įvestis: laukai, tipai, datos, ID, filtrai, puslapiai arba trūkstama priežastis.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 400
+                title: Užklausa neįvykdyta
+                instance: /api/foster-applications/1
+                detail: 'Netinkama įvestis: laukai, tipai, datos, ID, filtrai, puslapiai arba trūkstama priežastis.'
+        '401':
+          description: Reikalingas galiojantis prisijungimas.
+          headers:
+            WWW-Authenticate:
+              description: Bearer iššūkis (kai JWT middleware atmeta prisijungimą).
+              schema:
+                type: string
+              example: Bearer
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 401
+                title: Užklausa neįvykdyta
+                instance: /api/foster-applications/1
+        '403':
+          description: Veiksmas su šiuo ištekliumi neleidžiamas.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 403
+                title: Užklausa neįvykdyta
+                instance: /api/foster-applications/1
+                detail: Veiksmas su šiuo ištekliumi neleidžiamas.
+        '404':
+          description: Išteklius nerastas nurodytoje apimtyje.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 404
+                title: Užklausa neįvykdyta
+                instance: /api/foster-applications/1
+                detail: Išteklius nerastas nurodytoje apimtyje.
+        '409':
+          description: Veiksmas pažeistų duomenų ryšį arba būsenos apribojimą.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 409
+                title: Užklausa neįvykdyta
+                instance: /api/foster-applications/1
+                detail: Veiksmas pažeistų duomenų ryšį arba būsenos apribojimą.
+        '500':
+          description: Užklausos apdoroti nepavyko. Netikėtas serverio sutrikimas; pasiruoštuose scenarijuose laikomas nesėkme.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 500
+                title: Serverio klaida
+                instance: /api/foster-applications/1
+                detail: Užklausos apdoroti nepavyko.
+      security:
+        - Bearer: [ ]
+  '/api/shelters/{shelterId}/animals/{animalId}/foster-applications/{id}':
+    get:
+      tags:
+        - Applications
+      summary: 'Gauti įrašą: Application'
+      description: 'Bearer JWT: administrator – visos; shelterStaff – savo prieglaudos; caregiver – tik savo. Svetima detalė → 403; sąrašai apribojami. Tikrinama URL tėvo ir vaiko priklausomybė; nesusiję egzistuojantys ID → 404.'
+      operationId: get_api_shelters_shelterId_animals_animalId_foster_applications_id
+      parameters:
+        - name: shelterId
+          in: path
+          description: Teigiamas int64 ID. Hierarchiniame kelyje tikrinamas priklausymas tėvui; query ID filtruoja AND principu. Netinkamas skaitinis ID → 400; kelio long šablono neatitinkantis tekstas → 404.
+          required: true
+          schema:
+            pattern: '^-?(?:0|[1-9]\d*)$'
+            type: integer
+            format: int64
+          example: 1
+        - name: animalId
+          in: path
+          description: Teigiamas int64 ID. Hierarchiniame kelyje tikrinamas priklausymas tėvui; query ID filtruoja AND principu. Netinkamas skaitinis ID → 400; kelio long šablono neatitinkantis tekstas → 404.
+          required: true
+          schema:
+            pattern: '^-?(?:0|[1-9]\d*)$'
+            type: integer
+            format: int64
+          example: 1
+        - name: id
+          in: path
+          description: Teigiamas int64 ID. Hierarchiniame kelyje tikrinamas priklausymas tėvui; query ID filtruoja AND principu. Netinkamas skaitinis ID → 400; kelio long šablono neatitinkantis tekstas → 404.
+          required: true
+          schema:
+            pattern: '^-?(?:0|[1-9]\d*)$'
+            type: integer
+            format: int64
+          example: 1
+      responses:
+        '200':
+          description: Sėkmė
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationResource'
+              example:
+                animalId: 1
+                startDate: '2027-01-10'
+                endDate: '2027-01-24'
+                phone: '+37060012345'
+                conditions: Atskiras kambarys ir kasdienė priežiūra.
+                id: 1
+                createdAt: '2026-12-17T12:00:00Z'
+                updatedAt: '2026-12-17T12:00:00Z'
+                applicantId: 4
+                status: pending
+                decisionNote: null
+                links:
+                  self: /api/foster-applications/1
+                  animal: /api/animals/1
+                  status: /api/foster-applications/1/status
+        '400':
+          description: 'Netinkama įvestis: laukai, tipai, datos, ID, filtrai, puslapiai arba trūkstama priežastis.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 400
+                title: Užklausa neįvykdyta
+                instance: /api/shelters/1/animals/1/foster-applications/1
+                detail: 'Netinkama įvestis: laukai, tipai, datos, ID, filtrai, puslapiai arba trūkstama priežastis.'
+        '401':
+          description: Reikalingas galiojantis prisijungimas.
+          headers:
+            WWW-Authenticate:
+              description: Bearer iššūkis (kai JWT middleware atmeta prisijungimą).
+              schema:
+                type: string
+              example: Bearer
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 401
+                title: Užklausa neįvykdyta
+                instance: /api/shelters/1/animals/1/foster-applications/1
+        '403':
+          description: Veiksmas su šiuo ištekliumi neleidžiamas.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 403
+                title: Užklausa neįvykdyta
+                instance: /api/shelters/1/animals/1/foster-applications/1
+                detail: Veiksmas su šiuo ištekliumi neleidžiamas.
+        '404':
+          description: Išteklius nerastas nurodytoje apimtyje.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 404
+                title: Užklausa neįvykdyta
+                instance: /api/shelters/1/animals/1/foster-applications/1
+                detail: Išteklius nerastas nurodytoje apimtyje.
+        '500':
+          description: Užklausos apdoroti nepavyko. Netikėtas serverio sutrikimas; pasiruoštuose scenarijuose laikomas nesėkme.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 500
+                title: Serverio klaida
+                instance: /api/shelters/1/animals/1/foster-applications/1
+                detail: Užklausos apdoroti nepavyko.
+      security:
+        - Bearer: [ ]
+  '/api/foster-applications/{id}/status':
+    patch:
+      tags:
+        - Applications
+      summary: 'Priimti sprendimą: Application'
+      description: 'Bearer JWT: administrator arba savo prieglaudos shelterStaff. Viena aktyvi approved globa gyvūnui.'
+      operationId: patch_api_foster_applications_id_status
+      parameters:
+        - name: id
+          in: path
+          description: Teigiamas int64 ID. Hierarchiniame kelyje tikrinamas priklausymas tėvui; query ID filtruoja AND principu. Netinkamas skaitinis ID → 400; kelio long šablono neatitinkantis tekstas → 404.
+          required: true
+          schema:
+            pattern: '^-?(?:0|[1-9]\d*)$'
+            type: integer
+            format: int64
+          example: 1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecisionRequest'
+            example:
+              status: rejected
+              reason: Šiuo metu nėra tinkamų globos sąlygų.
+          text/json:
+            schema:
+              $ref: '#/components/schemas/DecisionRequest'
+            example:
+              status: rejected
+              reason: Šiuo metu nėra tinkamų globos sąlygų.
+          application/*+json:
+            schema:
+              $ref: '#/components/schemas/DecisionRequest'
+            example:
+              status: rejected
+              reason: Šiuo metu nėra tinkamų globos sąlygų.
+        required: true
+      responses:
+        '200':
+          description: Sėkmė
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationResource'
+              example:
+                animalId: 1
+                startDate: '2027-01-10'
+                endDate: '2027-01-24'
+                phone: '+37060012345'
+                conditions: Atskiras kambarys ir kasdienė priežiūra.
+                id: 1
+                createdAt: '2026-12-17T12:00:00Z'
+                updatedAt: '2026-12-17T12:00:00Z'
+                applicantId: 4
+                status: rejected
+                decisionNote: Šiuo metu nėra tinkamų globos sąlygų.
+                links:
+                  self: /api/foster-applications/1
+                  animal: /api/animals/1
+                  status: /api/foster-applications/1/status
+        '400':
+          description: 'Netinkama įvestis: laukai, tipai, datos, ID, filtrai, puslapiai arba trūkstama priežastis.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 400
+                title: Užklausa neįvykdyta
+                instance: /api/foster-applications/1/status
+                detail: 'Netinkama įvestis: laukai, tipai, datos, ID, filtrai, puslapiai arba trūkstama priežastis.'
+        '401':
+          description: Reikalingas galiojantis prisijungimas.
+          headers:
+            WWW-Authenticate:
+              description: Bearer iššūkis (kai JWT middleware atmeta prisijungimą).
+              schema:
+                type: string
+              example: Bearer
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 401
+                title: Užklausa neįvykdyta
+                instance: /api/foster-applications/1/status
+        '403':
+          description: Veiksmas su šiuo ištekliumi neleidžiamas.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 403
+                title: Užklausa neįvykdyta
+                instance: /api/foster-applications/1/status
+                detail: Veiksmas su šiuo ištekliumi neleidžiamas.
+        '404':
+          description: Išteklius nerastas nurodytoje apimtyje.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 404
+                title: Užklausa neįvykdyta
+                instance: /api/foster-applications/1/status
+                detail: Išteklius nerastas nurodytoje apimtyje.
+        '409':
+          description: Veiksmas pažeistų duomenų ryšį arba būsenos apribojimą.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 409
+                title: Užklausa neįvykdyta
+                instance: /api/foster-applications/1/status
+                detail: Veiksmas pažeistų duomenų ryšį arba būsenos apribojimą.
+        '415':
+          description: Kūnui reikalingas palaikomas JSON media tipas.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 415
+                title: Užklausa neįvykdyta
+                instance: /api/foster-applications/1/status
+        '500':
+          description: Užklausos apdoroti nepavyko. Netikėtas serverio sutrikimas; pasiruoštuose scenarijuose laikomas nesėkme.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 500
+                title: Serverio klaida
+                instance: /api/foster-applications/1/status
+                detail: Užklausos apdoroti nepavyko.
+      security:
+        - Bearer: [ ]
+  /api/auth/register:
+    post:
+      tags:
+        - Auth
+      summary: Registracija
+      description: 'Vieša. Sukuria tik caregiver paskyrą; role, shelterId ir kiti nenumatyti laukai → 400. El. paštas normalizuojamas mažosiomis raidėmis; dublikatas → 409. Tokenai neišduodami – prisijungti per login.'
+      operationId: post_api_auth_register
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+            example:
+              name: Rasa Globėja
+              email: rasa@example.test
+              password: synthetic-example-only
+          text/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+            example:
+              name: Rasa Globėja
+              email: rasa@example.test
+              password: synthetic-example-only
+          application/*+json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+            example:
+              name: Rasa Globėja
+              email: rasa@example.test
+              password: synthetic-example-only
+        required: true
+      responses:
+        '201':
+          description: Sėkmė
+          headers:
+            Location:
+              description: Naujos paskyros profilio URI (prieinamas prisijungus).
+              schema:
+                type: string
+              example: /api/auth/me
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResource'
+              example:
+                id: 6
+                name: Rasa Globėja
+                email: rasa@example.test
+                role: caregiver
+                shelterId: null
+                twoFactorEnabled: false
+                createdAt: '2026-12-17T12:00:00Z'
+                updatedAt: '2026-12-17T12:00:00Z'
+                links:
+                  self: /api/auth/me
+        '400':
+          description: 'Netinkama įvestis: privalomi laukai, formatas, ilgis, nenumatyti laukai arba rolės / prieglaudos derinys.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 400
+                title: Užklausa neįvykdyta
+                instance: /api/auth/register
+                detail: 'Netinkama įvestis: privalomi laukai, formatas, ilgis, nenumatyti laukai arba rolės / prieglaudos derinys.'
+        '409':
+          description: Paskyra su šiuo el. pašto adresu jau yra.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 409
+                title: Užklausa neįvykdyta
+                instance: /api/auth/register
+                detail: Paskyra su šiuo el. pašto adresu jau yra.
+        '415':
+          description: Kūnui reikalingas palaikomas JSON media tipas.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 415
+                title: Užklausa neįvykdyta
+                instance: /api/auth/register
+        '500':
+          description: Užklausos apdoroti nepavyko. Netikėtas serverio sutrikimas; pasiruoštuose scenarijuose laikomas nesėkme.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 500
+                title: Serverio klaida
+                instance: /api/auth/register
+                detail: Užklausos apdoroti nepavyko. Netikėtas serverio sutrikimas; pasiruoštuose scenarijuose laikomas nesėkme.
+  /api/auth/login:
+    post:
+      tags:
+        - Auth
+      summary: Prisijungimas
+      description: 'Vieša. Sukuria naują sesiją: access JWT (HS256, 15 min., claims sub / role / sid / jti) ir neskaidrų 7 d. refresh tokeną. Neteisingi duomenys → 401. Jei paskyroje įjungtas 2FA, kartu būtinas twoFactorCode (6 skaitmenys iš programėlės) arba vienkartinis recoveryCode; be jo ar su neteisingu / jau panaudotu kodu → 401 su twoFactorRequired: true. Po 5 neteisingų 2FA bandymų 2FA tikrinimas 5 min. blokuojamas → 429 su Retry-After. Cache-Control: no-store.'
+      operationId: post_api_auth_login
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+            example:
+              email: admin@example.test
+              password: synthetic-example-only
+          text/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+            example:
+              email: admin@example.test
+              password: synthetic-example-only
+          application/*+json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+            example:
+              email: admin@example.test
+              password: synthetic-example-only
+        required: true
+      responses:
+        '200':
+          description: Sėkmė
+          headers:
+            Cache-Control:
+              description: Atsakymai su tokenais / paslaptimis nekešuojami.
+              schema:
+                type: string
+              example: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+              example:
+                accessToken: synthetic.jwt.example
+                tokenType: Bearer
+                expiresAt: '2026-12-17T12:15:00Z'
+                refreshToken: synthetic-refresh-token-example
+                refreshTokenExpiresAt: '2026-12-24T12:00:00Z'
+        '400':
+          description: 'Netinkama įvestis: privalomi laukai, formatas, ilgis, nenumatyti laukai arba rolės / prieglaudos derinys.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 400
+                title: Užklausa neįvykdyta
+                instance: /api/auth/login
+                detail: 'Netinkama įvestis: privalomi laukai, formatas, ilgis, nenumatyti laukai arba rolės / prieglaudos derinys.'
+        '401':
+          description: Šiai paskyrai reikalingas 2FA kodas (twoFactorCode) arba atsarginis kodas (recoveryCode).
+          headers:
+            WWW-Authenticate:
+              description: Bearer iššūkis.
+              schema:
+                type: string
+              example: Bearer
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 401
+                title: Užklausa neįvykdyta
+                instance: /api/auth/login
+                detail: Šiai paskyrai reikalingas 2FA kodas (twoFactorCode) arba atsarginis kodas (recoveryCode).
+                twoFactorRequired: true
+        '415':
+          description: Kūnui reikalingas palaikomas JSON media tipas.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 415
+                title: Užklausa neįvykdyta
+                instance: /api/auth/login
+        '429':
+          description: Per daug neteisingų 2FA bandymų. Bandyti vėliau.
+          headers:
+            Retry-After:
+              description: Po kiek sekundžių galima bandyti vėl.
+              schema:
+                type: integer
+              example: 300
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 429
+                title: Užklausa neįvykdyta
+                instance: /api/auth/login
+                detail: Per daug neteisingų 2FA bandymų. Bandyti vėliau.
+        '500':
+          description: Užklausos apdoroti nepavyko. Netikėtas serverio sutrikimas; pasiruoštuose scenarijuose laikomas nesėkme.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 500
+                title: Serverio klaida
+                instance: /api/auth/login
+                detail: Užklausos apdoroti nepavyko. Netikėtas serverio sutrikimas; pasiruoštuose scenarijuose laikomas nesėkme.
+  /api/auth/refresh:
+    post:
+      tags:
+        - Auth
+      summary: Žetonų atnaujinimas
+      description: 'Vieša, slaptažodžio nereikia. Kiekvienas sėkmingas refresh rotuoja: senas refresh tokenas tampa panaudotu, išduodama nauja pora. Nežinomas, pasibaigęs ar atšauktos sesijos tokenas → 401. Pakartotinai pateiktas jau panaudotas tokenas (taip pat lygiagreti antra užklausa) → 401 ir visa sesija atšaukiama.'
+      operationId: post_api_auth_refresh
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+            example:
+              refreshToken: synthetic-refresh-token-example
+          text/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+            example:
+              refreshToken: synthetic-refresh-token-example
+          application/*+json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+            example:
+              refreshToken: synthetic-refresh-token-example
+        required: true
+      responses:
+        '200':
+          description: Sėkmė
+          headers:
+            Cache-Control:
+              description: Atsakymai su tokenais / paslaptimis nekešuojami.
+              schema:
+                type: string
+              example: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+              example:
+                accessToken: synthetic.jwt.example
+                tokenType: Bearer
+                expiresAt: '2026-12-17T12:15:00Z'
+                refreshToken: synthetic-refresh-token-example
+                refreshTokenExpiresAt: '2026-12-24T12:00:00Z'
+        '400':
+          description: 'Netinkama įvestis: privalomi laukai, formatas, ilgis, nenumatyti laukai arba rolės / prieglaudos derinys.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 400
+                title: Užklausa neįvykdyta
+                instance: /api/auth/refresh
+                detail: 'Netinkama įvestis: privalomi laukai, formatas, ilgis, nenumatyti laukai arba rolės / prieglaudos derinys.'
+        '401':
+          description: 'Refresh tokenas negalioja, nebegalioja arba jau panaudotas.'
+          headers:
+            WWW-Authenticate:
+              description: Bearer iššūkis.
+              schema:
+                type: string
+              example: Bearer
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 401
+                title: Užklausa neįvykdyta
+                instance: /api/auth/refresh
+                detail: 'Refresh tokenas negalioja, nebegalioja arba jau panaudotas.'
+        '415':
+          description: Kūnui reikalingas palaikomas JSON media tipas.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 415
+                title: Užklausa neįvykdyta
+                instance: /api/auth/refresh
+        '500':
+          description: Užklausos apdoroti nepavyko. Netikėtas serverio sutrikimas; pasiruoštuose scenarijuose laikomas nesėkme.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 500
+                title: Serverio klaida
+                instance: /api/auth/refresh
+                detail: Užklausos apdoroti nepavyko. Netikėtas serverio sutrikimas; pasiruoštuose scenarijuose laikomas nesėkme.
+  /api/auth/logout:
+    post:
+      tags:
+        - Auth
+      summary: Atsijungimas
+      description: 'Bearer JWT. Atšaukia dabartinę sesiją (sid): jos refresh grandinė ir visi tos sesijos access JWT iškart atmetami (401). Kitos naudotojo sesijos nekeičiamos. Kūnas nenaudojamas.'
+      operationId: post_api_auth_logout
+      responses:
+        '204':
+          description: 'Sesija atšaukta; kūnas tuščias, Content-Type nėra.'
+        '401':
+          description: 'Reikalingas galiojantis prisijungimas: nėra tokeno, jis suklastotas, pasibaigęs arba sesija atšaukta.'
+          headers:
+            WWW-Authenticate:
+              description: Bearer iššūkis.
+              schema:
+                type: string
+              example: Bearer
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 401
+                title: Užklausa neįvykdyta
+                instance: /api/auth/logout
+        '500':
+          description: Užklausos apdoroti nepavyko. Netikėtas serverio sutrikimas; pasiruoštuose scenarijuose laikomas nesėkme.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 500
+                title: Serverio klaida
+                instance: /api/auth/logout
+                detail: Užklausos apdoroti nepavyko. Netikėtas serverio sutrikimas; pasiruoštuose scenarijuose laikomas nesėkme.
+      security:
+        - Bearer: [ ]
+  /api/auth/me:
+    get:
+      tags:
+        - Auth
+      summary: Prisijungusio naudotojo profilis
+      description: 'Bearer JWT, bet kuri rolė. ID ir rolė imami iš patikrinto tokeno ir aktyvios sesijos; slaptažodžio hash negrąžinamas.'
+      operationId: get_api_auth_me
+      responses:
+        '200':
+          description: Sėkmė
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResource'
+              example:
+                id: 6
+                name: Rasa Globėja
+                email: rasa@example.test
+                role: caregiver
+                shelterId: null
+                twoFactorEnabled: false
+                createdAt: '2026-12-17T12:00:00Z'
+                updatedAt: '2026-12-17T12:00:00Z'
+                links:
+                  self: /api/auth/me
+        '401':
+          description: 'Reikalingas galiojantis prisijungimas: nėra tokeno, jis suklastotas, pasibaigęs arba sesija atšaukta.'
+          headers:
+            WWW-Authenticate:
+              description: Bearer iššūkis.
+              schema:
+                type: string
+              example: Bearer
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 401
+                title: Užklausa neįvykdyta
+                instance: /api/auth/me
+        '500':
+          description: Užklausos apdoroti nepavyko. Netikėtas serverio sutrikimas; pasiruoštuose scenarijuose laikomas nesėkme.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 500
+                title: Serverio klaida
+                instance: /api/auth/me
+                detail: Užklausos apdoroti nepavyko. Netikėtas serverio sutrikimas; pasiruoštuose scenarijuose laikomas nesėkme.
+      security:
+        - Bearer: [ ]
+  /api/auth/two-factor/setup:
+    post:
+      tags:
+        - Auth
+      summary: 2FA nustatymas
+      description: 'Bearer JWT, bet kuri rolė. Sugeneruoja naują 160 bitų TOTP paslaptį (RFC 6238: SHA1, 6 skaitmenys, 30 s) ir grąžina ją base32 bei otpauth:// URI pavidalu įvedimui į autentifikavimo programėlę. 2FA dar neįjungiamas; pakartotinis kvietimas pakeičia laukiančią paslaptį. Jau įjungus → 409. Kūnas nenaudojamas. Cache-Control: no-store.'
+      operationId: post_api_auth_two-factor_setup
+      responses:
+        '200':
+          description: Sėkmė
+          headers:
+            Cache-Control:
+              description: Atsakymai su tokenais / paslaptimis nekešuojami.
+              schema:
+                type: string
+              example: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TwoFactorSetupResponse'
+              example:
+                secret: JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP
+                otpauthUri: otpauth://totp/Laikina%20letena:rasa%40example.test?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=Laikina%20letena&algorithm=SHA1&digits=6&period=30
+                algorithm: SHA1
+                digits: 6
+                period: 30
+        '401':
+          description: 'Reikalingas galiojantis prisijungimas: nėra tokeno, jis suklastotas, pasibaigęs arba sesija atšaukta.'
+          headers:
+            WWW-Authenticate:
+              description: Bearer iššūkis.
+              schema:
+                type: string
+              example: Bearer
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 401
+                title: Užklausa neįvykdyta
+                instance: /api/auth/two-factor/setup
+        '409':
+          description: 2FA jau įjungtas arba nustatymas nepradėtas.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 409
+                title: Užklausa neįvykdyta
+                instance: /api/auth/two-factor/setup
+                detail: 2FA jau įjungtas arba nustatymas nepradėtas.
+        '500':
+          description: Užklausos apdoroti nepavyko. Netikėtas serverio sutrikimas; pasiruoštuose scenarijuose laikomas nesėkme.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 500
+                title: Serverio klaida
+                instance: /api/auth/two-factor/setup
+                detail: Užklausos apdoroti nepavyko. Netikėtas serverio sutrikimas; pasiruoštuose scenarijuose laikomas nesėkme.
+      security:
+        - Bearer: [ ]
+  /api/auth/two-factor/enable:
+    post:
+      tags:
+        - Auth
+      summary: 2FA įjungimas
+      description: 'Bearer JWT. Patvirtina programėlės kodu laukiančią paslaptį ir įjungia 2FA. Grąžina 10 vienkartinių atsarginių kodų – jie rodomi tik kartą, serveryje saugomi tik hash. Kitos naudotojo sesijos atšaukiamos; dabartinė lieka. Neteisingas kodas → 400; nustatymas nepradėtas ar 2FA jau įjungtas → 409. Cache-Control: no-store.'
+      operationId: post_api_auth_two-factor_enable
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TwoFactorCodeRequest'
+            example:
+              code: '123456'
+          text/json:
+            schema:
+              $ref: '#/components/schemas/TwoFactorCodeRequest'
+            example:
+              code: '123456'
+          application/*+json:
+            schema:
+              $ref: '#/components/schemas/TwoFactorCodeRequest'
+            example:
+              code: '123456'
+        required: true
+      responses:
+        '200':
+          description: Sėkmė
+          headers:
+            Cache-Control:
+              description: Atsakymai su tokenais / paslaptimis nekešuojami.
+              schema:
+                type: string
+              example: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecoveryCodesResponse'
+              example:
+                recoveryCodes:
+                  - ABCDE-FGH23
+                  - JKLMN-PQR45
+                  - STUVW-XYZ67
+                  - AB2CD-EF3GH
+                  - JK4LM-NP5QR
+                  - ST6UV-WX7YZ
+                  - A2B3C-D4E5F
+                  - G6H7J-K2L3M
+                  - N4P5Q-R6S7T
+                  - U2V3W-X4Y5Z
+        '400':
+          description: Neteisingas 2FA kodas arba netinkamas formatas.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 400
+                title: Užklausa neįvykdyta
+                instance: /api/auth/two-factor/enable
+                detail: Neteisingas 2FA kodas arba netinkamas formatas.
+        '401':
+          description: 'Reikalingas galiojantis prisijungimas: nėra tokeno, jis suklastotas, pasibaigęs arba sesija atšaukta.'
+          headers:
+            WWW-Authenticate:
+              description: Bearer iššūkis.
+              schema:
+                type: string
+              example: Bearer
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 401
+                title: Užklausa neįvykdyta
+                instance: /api/auth/two-factor/enable
+        '409':
+          description: 2FA jau įjungtas arba nustatymas nepradėtas.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 409
+                title: Užklausa neįvykdyta
+                instance: /api/auth/two-factor/enable
+                detail: 2FA jau įjungtas arba nustatymas nepradėtas.
+        '415':
+          description: Kūnui reikalingas palaikomas JSON media tipas.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 415
+                title: Užklausa neįvykdyta
+                instance: /api/auth/two-factor/enable
+        '500':
+          description: Užklausos apdoroti nepavyko. Netikėtas serverio sutrikimas; pasiruoštuose scenarijuose laikomas nesėkme.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 500
+                title: Serverio klaida
+                instance: /api/auth/two-factor/enable
+                detail: Užklausos apdoroti nepavyko. Netikėtas serverio sutrikimas; pasiruoštuose scenarijuose laikomas nesėkme.
+      security:
+        - Bearer: [ ]
+  /api/auth/two-factor/disable:
+    post:
+      tags:
+        - Auth
+      summary: 2FA išjungimas
+      description: 'Bearer JWT. Reikalingas slaptažodis ir lygiai vienas: dabartinis twoFactorCode arba recoveryCode – vien pavogto access tokeno nepakanka. Neteisingi duomenys → 400 ir skaičiuojami į tą patį 5 bandymų limitą (→ 429). 2FA neįjungtas → 409. Sėkmė pašalina paslaptį ir atsarginius kodus.'
+      operationId: post_api_auth_two-factor_disable
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TwoFactorDisableRequest'
+            example:
+              password: synthetic-example-only
+              twoFactorCode: '123456'
+          text/json:
+            schema:
+              $ref: '#/components/schemas/TwoFactorDisableRequest'
+            example:
+              password: synthetic-example-only
+              twoFactorCode: '123456'
+          application/*+json:
+            schema:
+              $ref: '#/components/schemas/TwoFactorDisableRequest'
+            example:
+              password: synthetic-example-only
+              twoFactorCode: '123456'
+        required: true
+      responses:
+        '204':
+          description: '2FA išjungtas; kūnas tuščias, Content-Type nėra.'
+        '400':
+          description: 'Neteisingas slaptažodis arba 2FA kodas, arba nenurodytas lygiai vienas kodas.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 400
+                title: Užklausa neįvykdyta
+                instance: /api/auth/two-factor/disable
+                detail: 'Neteisingas slaptažodis arba 2FA kodas, arba nenurodytas lygiai vienas kodas.'
+        '401':
+          description: 'Reikalingas galiojantis prisijungimas: nėra tokeno, jis suklastotas, pasibaigęs arba sesija atšaukta.'
+          headers:
+            WWW-Authenticate:
+              description: Bearer iššūkis.
+              schema:
+                type: string
+              example: Bearer
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 401
+                title: Užklausa neįvykdyta
+                instance: /api/auth/two-factor/disable
+        '409':
+          description: 2FA neįjungtas.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 409
+                title: Užklausa neįvykdyta
+                instance: /api/auth/two-factor/disable
+                detail: 2FA neįjungtas.
+        '415':
+          description: Kūnui reikalingas palaikomas JSON media tipas.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 415
+                title: Užklausa neįvykdyta
+                instance: /api/auth/two-factor/disable
+        '429':
+          description: Per daug neteisingų 2FA bandymų. Bandyti vėliau.
+          headers:
+            Retry-After:
+              description: Po kiek sekundžių galima bandyti vėl.
+              schema:
+                type: integer
+              example: 300
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 429
+                title: Užklausa neįvykdyta
+                instance: /api/auth/two-factor/disable
+                detail: Per daug neteisingų 2FA bandymų. Bandyti vėliau.
+        '500':
+          description: Užklausos apdoroti nepavyko. Netikėtas serverio sutrikimas; pasiruoštuose scenarijuose laikomas nesėkme.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 500
+                title: Serverio klaida
+                instance: /api/auth/two-factor/disable
+                detail: Užklausos apdoroti nepavyko. Netikėtas serverio sutrikimas; pasiruoštuose scenarijuose laikomas nesėkme.
+      security:
+        - Bearer: [ ]
+  /api/shelters:
+    get:
+      tags:
+        - Shelters
+      summary: 'Gauti sąrašą: Shelter'
+      description: 'Vieša operacija, Bearer nereikalingas. Puslapiai nuo 1, pageSize 1–100 (numatyta 20); AND filtrai, ID didėjimo tvarka. Tuščias puslapis grąžina 200. links išlaiko filtrus.'
+      operationId: get_api_shelters
+      parameters:
+        - name: Search
+          in: query
+          description: 'Vardo / pavadinimo arba aprašymo fragmentas, iki 100 simbolių; nejautru raidžių dydžiui.'
+          schema:
+            maxLength: 100
+            minLength: 0
+            type: string
+          example: globos
+        - name: City
+          in: query
+          description: 'Tikslus miestas, iki 100 simbolių; nejautru raidžių dydžiui.'
+          schema:
+            maxLength: 100
+            minLength: 0
+            type: string
+          example: Kaunas
+        - name: Page
+          in: query
+          description: 'Puslapis nuo 1; numatyta 1. Už ribų → 200, items tuščias.'
+          schema:
+            maximum: 2147483647
+            minimum: 1
+            pattern: '^-?(?:0|[1-9]\d*)$'
+            type:
+              - integer
+              - string
+            format: int32
+          example: 1
+        - name: PageSize
+          in: query
+          description: Puslapio dydis 1–100; numatyta 20.
+          schema:
+            maximum: 100
+            minimum: 1
+            pattern: '^-?(?:0|[1-9]\d*)$'
+            type:
+              - integer
+              - string
+            format: int32
+          example: 2
+      responses:
+        '200':
+          description: Sėkmė
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageResultOfShelterResource'
+              example:
+                items:
+                  - name: Alytaus globos namai
+                    description: Laikinos globos koordinavimas Alytuje.
+                    city: Alytus
+                    address: Miško g. 5
+                    email: alytus@example.test
+                    phone: '+37060012345'
+                    id: 1
+                    createdAt: '2026-12-17T12:00:00Z'
+                    updatedAt: '2026-12-17T12:00:00Z'
+                    links:
+                      self: /api/shelters/1
+                      animals: /api/shelters/1/animals
+                page: 1
+                pageSize: 20
+                totalCount: 1
+                totalPages: 1
+                links:
+                  self: /api/shelters?page=1&pageSize=20
+                  first: /api/shelters?page=1&pageSize=20
+                  last: /api/shelters?page=1&pageSize=20
+        '400':
+          description: 'Netinkama įvestis: laukai, tipai, datos, ID, filtrai, puslapiai arba trūkstama priežastis.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 400
+                title: Užklausa neįvykdyta
+                instance: /api/shelters
+                detail: 'Netinkama įvestis: laukai, tipai, datos, ID, filtrai, puslapiai arba trūkstama priežastis.'
+        '500':
+          description: Užklausos apdoroti nepavyko. Netikėtas serverio sutrikimas; pasiruoštuose scenarijuose laikomas nesėkme.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 500
+                title: Serverio klaida
+                instance: /api/shelters
+                detail: Užklausos apdoroti nepavyko.
+    post:
+      tags:
+        - Shelters
+      summary: 'Sukurti įrašą: Shelter'
+      description: 'Bearer JWT: tik administrator.'
+      operationId: post_api_shelters
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShelterRequest'
+            example:
+              name: Alytaus globos namai
+              description: Laikinos globos koordinavimas Alytuje.
+              city: Alytus
+              address: Miško g. 5
+              email: alytus@example.test
+              phone: '+37060012345'
+          text/json:
+            schema:
+              $ref: '#/components/schemas/ShelterRequest'
+            example:
+              name: Alytaus globos namai
+              description: Laikinos globos koordinavimas Alytuje.
+              city: Alytus
+              address: Miško g. 5
+              email: alytus@example.test
+              phone: '+37060012345'
+          application/*+json:
+            schema:
+              $ref: '#/components/schemas/ShelterRequest'
+            example:
+              name: Alytaus globos namai
+              description: Laikinos globos koordinavimas Alytuje.
+              city: Alytus
+              address: Miško g. 5
+              email: alytus@example.test
+              phone: '+37060012345'
+        required: true
+      responses:
+        '201':
+          description: Sėkmė
+          headers:
+            Location:
+              description: Sukurto resurso santykinis URI; GET grąžina tą patį įrašą.
+              schema:
+                type: string
+              example: /api/shelters/1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShelterResource'
+              example:
+                name: Alytaus globos namai
+                description: Laikinos globos koordinavimas Alytuje.
+                city: Alytus
+                address: Miško g. 5
+                email: alytus@example.test
+                phone: '+37060012345'
+                id: 1
+                createdAt: '2026-12-17T12:00:00Z'
+                updatedAt: '2026-12-17T12:00:00Z'
+                links:
+                  self: /api/shelters/1
+                  animals: /api/shelters/1/animals
+        '400':
+          description: 'Netinkama įvestis: laukai, tipai, datos, ID, filtrai, puslapiai arba trūkstama priežastis.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 400
+                title: Užklausa neįvykdyta
+                instance: /api/shelters
+                detail: 'Netinkama įvestis: laukai, tipai, datos, ID, filtrai, puslapiai arba trūkstama priežastis.'
+        '401':
+          description: Reikalingas galiojantis prisijungimas.
+          headers:
+            WWW-Authenticate:
+              description: Bearer iššūkis (kai JWT middleware atmeta prisijungimą).
+              schema:
+                type: string
+              example: Bearer
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 401
+                title: Užklausa neįvykdyta
+                instance: /api/shelters
+        '403':
+          description: Veiksmas su šiuo ištekliumi neleidžiamas.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 403
+                title: Užklausa neįvykdyta
+                instance: /api/shelters
+                detail: Veiksmas su šiuo ištekliumi neleidžiamas.
+        '404':
+          description: Išteklius nerastas nurodytoje apimtyje.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 404
+                title: Užklausa neįvykdyta
+                instance: /api/shelters
+                detail: Išteklius nerastas nurodytoje apimtyje.
+        '415':
+          description: Kūnui reikalingas palaikomas JSON media tipas.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 415
+                title: Užklausa neįvykdyta
+                instance: /api/shelters
+        '500':
+          description: Užklausos apdoroti nepavyko. Netikėtas serverio sutrikimas; pasiruoštuose scenarijuose laikomas nesėkme.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 500
+                title: Serverio klaida
+                instance: /api/shelters
+                detail: Užklausos apdoroti nepavyko.
+      security:
+        - Bearer: [ ]
+  '/api/shelters/{id}':
+    get:
+      tags:
+        - Shelters
+      summary: 'Gauti įrašą: Shelter'
+      description: 'Vieša operacija, Bearer nereikalingas.'
+      operationId: get_api_shelters_id
+      parameters:
+        - name: id
+          in: path
+          description: Teigiamas int64 ID. Hierarchiniame kelyje tikrinamas priklausymas tėvui; query ID filtruoja AND principu. Netinkamas skaitinis ID → 400; kelio long šablono neatitinkantis tekstas → 404.
+          required: true
+          schema:
+            pattern: '^-?(?:0|[1-9]\d*)$'
+            type: integer
+            format: int64
+          example: 1
+      responses:
+        '200':
+          description: Sėkmė
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShelterResource'
+              example:
+                name: Alytaus globos namai
+                description: Laikinos globos koordinavimas Alytuje.
+                city: Alytus
+                address: Miško g. 5
+                email: alytus@example.test
+                phone: '+37060012345'
+                id: 1
+                createdAt: '2026-12-17T12:00:00Z'
+                updatedAt: '2026-12-17T12:00:00Z'
+                links:
+                  self: /api/shelters/1
+                  animals: /api/shelters/1/animals
+        '400':
+          description: 'Netinkama įvestis: laukai, tipai, datos, ID, filtrai, puslapiai arba trūkstama priežastis.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 400
+                title: Užklausa neįvykdyta
+                instance: /api/shelters/1
+                detail: 'Netinkama įvestis: laukai, tipai, datos, ID, filtrai, puslapiai arba trūkstama priežastis.'
+        '404':
+          description: Išteklius nerastas nurodytoje apimtyje.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 404
+                title: Užklausa neįvykdyta
+                instance: /api/shelters/1
+                detail: Išteklius nerastas nurodytoje apimtyje.
+        '500':
+          description: Užklausos apdoroti nepavyko. Netikėtas serverio sutrikimas; pasiruoštuose scenarijuose laikomas nesėkme.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 500
+                title: Serverio klaida
+                instance: /api/shelters/1
+                detail: Užklausos apdoroti nepavyko.
+    patch:
+      tags:
+        - Shelters
+      summary: 'Dalinis keitimas: Shelter'
+      description: 'Bearer JWT: administrator arba atitinkamai prieglaudai priskirtas shelterStaff. Nepateikti laukai išlieka; null panaikina tik birthDate / photoUrl. Tuščias objektas, svetimi laukai ar netinkamas tipas → 400. Tai application/json, ne JSON Patch.'
+      operationId: patch_api_shelters_id
+      parameters:
+        - name: id
+          in: path
+          description: Teigiamas int64 ID. Hierarchiniame kelyje tikrinamas priklausymas tėvui; query ID filtruoja AND principu. Netinkamas skaitinis ID → 400; kelio long šablono neatitinkantis tekstas → 404.
+          required: true
+          schema:
+            pattern: '^-?(?:0|[1-9]\d*)$'
+            type: integer
+            format: int64
+          example: 1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShelterPatch'
+            example:
+              city: Marijampolė
+          text/json:
+            schema:
+              $ref: '#/components/schemas/ShelterPatch'
+            example:
+              city: Marijampolė
+          application/*+json:
+            schema:
+              $ref: '#/components/schemas/ShelterPatch'
+            example:
+              city: Marijampolė
+        required: true
+      responses:
+        '200':
+          description: Sėkmė
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShelterResource'
+              example:
+                name: Alytaus globos namai
+                description: Laikinos globos koordinavimas Alytuje.
+                city: Marijampolė
+                address: Miško g. 5
+                email: alytus@example.test
+                phone: '+37060012345'
+                id: 1
+                createdAt: '2026-12-17T12:00:00Z'
+                updatedAt: '2026-12-17T12:00:00Z'
+                links:
+                  self: /api/shelters/1
+                  animals: /api/shelters/1/animals
+        '400':
+          description: 'Netinkama įvestis: laukai, tipai, datos, ID, filtrai, puslapiai arba trūkstama priežastis.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 400
+                title: Užklausa neįvykdyta
+                instance: /api/shelters/1
+                detail: 'Netinkama įvestis: laukai, tipai, datos, ID, filtrai, puslapiai arba trūkstama priežastis.'
+        '401':
+          description: Reikalingas galiojantis prisijungimas.
+          headers:
+            WWW-Authenticate:
+              description: Bearer iššūkis (kai JWT middleware atmeta prisijungimą).
+              schema:
+                type: string
+              example: Bearer
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 401
+                title: Užklausa neįvykdyta
+                instance: /api/shelters/1
+        '403':
+          description: Veiksmas su šiuo ištekliumi neleidžiamas.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 403
+                title: Užklausa neįvykdyta
+                instance: /api/shelters/1
+                detail: Veiksmas su šiuo ištekliumi neleidžiamas.
+        '404':
+          description: Išteklius nerastas nurodytoje apimtyje.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 404
+                title: Užklausa neįvykdyta
+                instance: /api/shelters/1
+                detail: Išteklius nerastas nurodytoje apimtyje.
+        '415':
+          description: Kūnui reikalingas palaikomas JSON media tipas.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 415
+                title: Užklausa neįvykdyta
+                instance: /api/shelters/1
+        '500':
+          description: Užklausos apdoroti nepavyko. Netikėtas serverio sutrikimas; pasiruoštuose scenarijuose laikomas nesėkme.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 500
+                title: Serverio klaida
+                instance: /api/shelters/1
+                detail: Užklausos apdoroti nepavyko.
+      security:
+        - Bearer: [ ]
+    delete:
+      tags:
+        - Shelters
+      summary: 'Pašalinti įrašą: Shelter'
+      description: 'Bearer JWT: tik administrator.'
+      operationId: delete_api_shelters_id
+      parameters:
+        - name: id
+          in: path
+          description: Teigiamas int64 ID. Hierarchiniame kelyje tikrinamas priklausymas tėvui; query ID filtruoja AND principu. Netinkamas skaitinis ID → 400; kelio long šablono neatitinkantis tekstas → 404.
+          required: true
+          schema:
+            pattern: '^-?(?:0|[1-9]\d*)$'
+            type: integer
+            format: int64
+          example: 1
+      responses:
+        '204':
+          description: 'Pašalinta; kūnas tuščias, Content-Type nėra.'
+        '400':
+          description: 'Netinkama įvestis: laukai, tipai, datos, ID, filtrai, puslapiai arba trūkstama priežastis.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 400
+                title: Užklausa neįvykdyta
+                instance: /api/shelters/1
+                detail: 'Netinkama įvestis: laukai, tipai, datos, ID, filtrai, puslapiai arba trūkstama priežastis.'
+        '401':
+          description: Reikalingas galiojantis prisijungimas.
+          headers:
+            WWW-Authenticate:
+              description: Bearer iššūkis (kai JWT middleware atmeta prisijungimą).
+              schema:
+                type: string
+              example: Bearer
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 401
+                title: Užklausa neįvykdyta
+                instance: /api/shelters/1
+        '403':
+          description: Veiksmas su šiuo ištekliumi neleidžiamas.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 403
+                title: Užklausa neįvykdyta
+                instance: /api/shelters/1
+                detail: Veiksmas su šiuo ištekliumi neleidžiamas.
+        '404':
+          description: Išteklius nerastas nurodytoje apimtyje.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 404
+                title: Užklausa neįvykdyta
+                instance: /api/shelters/1
+                detail: Išteklius nerastas nurodytoje apimtyje.
+        '409':
+          description: Veiksmas pažeistų duomenų ryšį arba būsenos apribojimą.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 409
+                title: Užklausa neįvykdyta
+                instance: /api/shelters/1
+                detail: Veiksmas pažeistų duomenų ryšį arba būsenos apribojimą.
+        '500':
+          description: Užklausos apdoroti nepavyko. Netikėtas serverio sutrikimas; pasiruoštuose scenarijuose laikomas nesėkme.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 500
+                title: Serverio klaida
+                instance: /api/shelters/1
+                detail: Užklausos apdoroti nepavyko.
+      security:
+        - Bearer: [ ]
+  /api/users:
+    get:
+      tags:
+        - Users
+      summary: 'Gauti sąrašą: User'
+      description: 'Bearer JWT: tik administrator. Puslapiai nuo 1, pageSize 1–100 (numatyta 20); filtrai role ir shelterId derinami AND, ID didėjimo tvarka.'
+      operationId: get_api_users
+      parameters:
+        - name: Role
+          in: query
+          description: 'administrator, shelterStaff arba caregiver.'
+          schema:
+            pattern: ^(administrator|shelterStaff|caregiver)$
+            type: string
+          example: shelterStaff
+        - name: ShelterId
+          in: query
+          description: Priskirtos prieglaudos teigiamas ID.
+          schema:
+            maximum: 9223372036854776000
+            minimum: 1
+            pattern: '^-?(?:0|[1-9]\d*)$'
+            type:
+              - integer
+              - string
+            format: int64
+          example: 1
+        - name: Page
+          in: query
+          description: 'Puslapis nuo 1; numatyta 1. Už ribų → 200, items tuščias.'
+          schema:
+            maximum: 2147483647
+            minimum: 1
+            pattern: '^-?(?:0|[1-9]\d*)$'
+            type:
+              - integer
+              - string
+            format: int32
+          example: 1
+        - name: PageSize
+          in: query
+          description: Puslapio dydis 1–100; numatyta 20.
+          schema:
+            maximum: 100
+            minimum: 1
+            pattern: '^-?(?:0|[1-9]\d*)$'
+            type:
+              - integer
+              - string
+            format: int32
+          example: 20
+      responses:
+        '200':
+          description: Sėkmė
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageResultOfUserResource'
+              example:
+                items:
+                  - id: 2
+                    name: Kauno darbuotojas
+                    email: kaunas@example.test
+                    role: shelterStaff
+                    shelterId: 1
+                    twoFactorEnabled: false
+                    createdAt: '2026-12-17T12:00:00Z'
+                    updatedAt: '2026-12-17T12:00:00Z'
+                    links:
+                      role: /api/users/2/role
+                      shelter: /api/shelters/1
+                page: 1
+                pageSize: 20
+                totalCount: 1
+                totalPages: 1
+                links:
+                  self: /api/users?role=shelterStaff&page=1&pageSize=20
+                  first: /api/users?role=shelterStaff&page=1&pageSize=20
+                  last: /api/users?role=shelterStaff&page=1&pageSize=20
+        '400':
+          description: 'Netinkama įvestis: privalomi laukai, formatas, ilgis, nenumatyti laukai arba rolės / prieglaudos derinys.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 400
+                title: Užklausa neįvykdyta
+                instance: /api/users
+                detail: 'Netinkama įvestis: privalomi laukai, formatas, ilgis, nenumatyti laukai arba rolės / prieglaudos derinys.'
+        '401':
+          description: 'Reikalingas galiojantis prisijungimas: nėra tokeno, jis suklastotas, pasibaigęs arba sesija atšaukta.'
+          headers:
+            WWW-Authenticate:
+              description: Bearer iššūkis.
+              schema:
+                type: string
+              example: Bearer
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 401
+                title: Užklausa neįvykdyta
+                instance: /api/users
+        '403':
+          description: Veiksmas su šiuo ištekliumi neleidžiamas.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 403
+                title: Užklausa neįvykdyta
+                instance: /api/users
+                detail: Veiksmas su šiuo ištekliumi neleidžiamas.
+        '500':
+          description: Užklausos apdoroti nepavyko. Netikėtas serverio sutrikimas; pasiruoštuose scenarijuose laikomas nesėkme.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 500
+                title: Serverio klaida
+                instance: /api/users
+                detail: Užklausos apdoroti nepavyko. Netikėtas serverio sutrikimas; pasiruoštuose scenarijuose laikomas nesėkme.
+      security:
+        - Bearer: [ ]
+  '/api/users/{id}/role':
+    patch:
+      tags:
+        - Users
+      summary: 'Priskirti rolę: User'
+      description: 'Bearer JWT: tik administrator. shelterStaff reikalauja esamos shelterId; administrator / caregiver – shelterId nenurodomas. Savo rolės keisti negalima (409). Pakeitus rolę ar prieglaudą, visos to naudotojo sesijos atšaukiamos ir reikia prisijungti iš naujo.'
+      operationId: patch_api_users_id_role
+      parameters:
+        - name: id
+          in: path
+          description: Teigiamas naudotojo int64 ID. Netinkamas skaitinis ID → 400; nesantis → 404.
+          required: true
+          schema:
+            pattern: '^-?(?:0|[1-9]\d*)$'
+            type: integer
+            format: int64
+          example: 2
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleAssignmentRequest'
+            example:
+              role: shelterStaff
+              shelterId: 1
+          text/json:
+            schema:
+              $ref: '#/components/schemas/RoleAssignmentRequest'
+            example:
+              role: shelterStaff
+              shelterId: 1
+          application/*+json:
+            schema:
+              $ref: '#/components/schemas/RoleAssignmentRequest'
+            example:
+              role: shelterStaff
+              shelterId: 1
+        required: true
+      responses:
+        '200':
+          description: Sėkmė
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResource'
+              example:
+                id: 2
+                name: Kauno darbuotojas
+                email: kaunas@example.test
+                role: shelterStaff
+                shelterId: 1
+                twoFactorEnabled: false
+                createdAt: '2026-12-17T12:00:00Z'
+                updatedAt: '2026-12-17T12:00:00Z'
+                links:
+                  role: /api/users/2/role
+                  shelter: /api/shelters/1
+        '400':
+          description: 'Netinkama įvestis: privalomi laukai, formatas, ilgis, nenumatyti laukai arba rolės / prieglaudos derinys.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 400
+                title: Užklausa neįvykdyta
+                instance: /api/users/2/role
+                detail: 'Netinkama įvestis: privalomi laukai, formatas, ilgis, nenumatyti laukai arba rolės / prieglaudos derinys.'
+        '401':
+          description: 'Reikalingas galiojantis prisijungimas: nėra tokeno, jis suklastotas, pasibaigęs arba sesija atšaukta.'
+          headers:
+            WWW-Authenticate:
+              description: Bearer iššūkis.
+              schema:
+                type: string
+              example: Bearer
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 401
+                title: Užklausa neįvykdyta
+                instance: /api/users/2/role
+        '403':
+          description: Veiksmas su šiuo ištekliumi neleidžiamas.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 403
+                title: Užklausa neįvykdyta
+                instance: /api/users/2/role
+                detail: Veiksmas su šiuo ištekliumi neleidžiamas.
+        '404':
+          description: Išteklius nerastas nurodytoje apimtyje.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 404
+                title: Užklausa neįvykdyta
+                instance: /api/users/2/role
+                detail: Išteklius nerastas nurodytoje apimtyje.
+        '409':
+          description: Administratorius negali keisti savo rolės arba veiksmas pažeistų duomenų ryšį.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 409
+                title: Užklausa neįvykdyta
+                instance: /api/users/2/role
+                detail: Administratorius negali keisti savo rolės arba veiksmas pažeistų duomenų ryšį.
+        '415':
+          description: Kūnui reikalingas palaikomas JSON media tipas.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 415
+                title: Užklausa neįvykdyta
+                instance: /api/users/2/role
+        '500':
+          description: Užklausos apdoroti nepavyko. Netikėtas serverio sutrikimas; pasiruoštuose scenarijuose laikomas nesėkme.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                status: 500
+                title: Serverio klaida
+                instance: /api/users/2/role
+                detail: Užklausos apdoroti nepavyko. Netikėtas serverio sutrikimas; pasiruoštuose scenarijuose laikomas nesėkme.
+      security:
+        - Bearer: [ ]
+components:
+  schemas:
+    AnimalPatch:
+      minProperties: 1
+      type: object
+      properties:
+        name:
+          maxLength: 100
+          minLength: 1
+          type: string
+        species:
+          pattern: ^(dog|cat|other)$
+          enum:
+            - dog
+            - cat
+            - other
+          type: string
+        sex:
+          pattern: ^(female|male|unknown)$
+          enum:
+            - female
+            - male
+            - unknown
+          type: string
+        birthDate:
+          type:
+            - 'null'
+            - string
+          format: date
+        description:
+          maxLength: 2000
+          minLength: 1
+          type: string
+        photoUrl:
+          maxLength: 1000
+          minLength: 0
+          type:
+            - 'null'
+            - string
+        acceptingApplications:
+          type: boolean
+      additionalProperties: false
+      description: Dalinis JSON objektas. Nė vienas atskiras laukas neprivalomas; būtinas bent vienas leidžiamas laukas. Tikrinamas su esamu įrašu sujungtas DTO.
+    AnimalRequest:
+      required:
+        - shelterId
+        - name
+        - description
+      type: object
+      properties:
+        shelterId:
+          maximum: 9223372036854776000
+          minimum: 1
+          pattern: '^-?(?:0|[1-9]\d*)$'
+          type:
+            - integer
+            - string
+          format: int64
+        name:
+          maxLength: 100
+          minLength: 1
+          type: string
+        species:
+          pattern: ^(dog|cat|other)$
+          enum:
+            - dog
+            - cat
+            - other
+          type: string
+        sex:
+          pattern: ^(female|male|unknown)$
+          enum:
+            - female
+            - male
+            - unknown
+          type: string
+        birthDate:
+          type:
+            - 'null'
+            - string
+          format: date
+        description:
+          maxLength: 2000
+          minLength: 1
+          type: string
+        photoUrl:
+          maxLength: 1000
+          minLength: 0
+          type:
+            - 'null'
+            - string
+        acceptingApplications:
+          type: boolean
+      additionalProperties: false
+      description: 'shelterId > 0. Gimimo data ne ateityje; photoUrl tik HTTP(S) arba vietinis / kelias (ne //). Nenurodžius species=other, sex=unknown, acceptingApplications=true.'
+    AnimalResource:
+      required:
+        - id
+        - shelterId
+        - name
+        - species
+        - sex
+        - birthDate
+        - description
+        - photoUrl
+        - acceptingApplications
+        - shelter
+        - createdAt
+        - updatedAt
+        - links
+      type: object
+      properties:
+        id:
+          pattern: '^-?(?:0|[1-9]\d*)$'
+          type:
+            - integer
+            - string
+          format: int64
+        shelterId:
+          pattern: '^-?(?:0|[1-9]\d*)$'
+          type:
+            - integer
+            - string
+          format: int64
+        name:
+          type: string
+        species:
+          enum:
+            - dog
+            - cat
+            - other
+          type: string
+        sex:
+          enum:
+            - female
+            - male
+            - unknown
+          type: string
+        birthDate:
+          type:
+            - 'null'
+            - string
+          format: date
+        description:
+          type: string
+        photoUrl:
+          type:
+            - 'null'
+            - string
+        acceptingApplications:
+          type: boolean
+        shelter:
+          $ref: '#/components/schemas/ShelterSummary'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        links:
+          type: object
+          additionalProperties:
+            type: string
+    ApiProblem:
+      type: object
+      properties:
+        type:
+          type:
+            - 'null'
+            - string
+        title:
+          type:
+            - 'null'
+            - string
+        status:
+          type: integer
+        detail:
+          type:
+            - 'null'
+            - string
+        instance:
+          type:
+            - 'null'
+            - string
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+        traceId:
+          type: string
+        twoFactorRequired:
+          type: boolean
+          description: 'true, kai prisijungimui trūksta 2FA kodo arba jis neteisingas.'
+    ApplicationCreateRequest:
+      required:
+        - animalId
+        - startDate
+        - endDate
+        - phone
+        - conditions
+      type: object
+      properties:
+        animalId:
+          maximum: 9223372036854776000
+          minimum: 1
+          pattern: '^-?(?:0|[1-9]\d*)$'
+          type:
+            - integer
+            - string
+          format: int64
+        startDate:
+          minLength: 1
+          type: string
+          format: date
+        endDate:
+          minLength: 1
+          type: string
+          format: date
+        phone:
+          maxLength: 30
+          minLength: 7
+          type: string
+        conditions:
+          maxLength: 2000
+          minLength: 5
+          type: string
+      additionalProperties: false
+      description: 'endDate > startDate, pradžia ne 0001-01-01. Savininką nustato serveris; nauja būsena pending. Praeities datos savaime nedraudžiamos.'
+    ApplicationPatch:
+      minProperties: 1
+      type: object
+      properties:
+        startDate:
+          minLength: 1
+          type: string
+          format: date
+        endDate:
+          minLength: 1
+          type: string
+          format: date
+        phone:
+          maxLength: 30
+          minLength: 7
+          type: string
+        conditions:
+          maxLength: 2000
+          minLength: 5
+          type: string
+      additionalProperties: false
+      description: Dalinis JSON objektas. Nė vienas atskiras laukas neprivalomas; būtinas bent vienas leidžiamas laukas. Tikrinamas su esamu įrašu sujungtas DTO.
+    ApplicationResource:
+      required:
+        - id
+        - animalId
+        - applicantId
+        - startDate
+        - endDate
+        - phone
+        - conditions
+        - status
+        - decisionNote
+        - createdAt
+        - updatedAt
+        - links
+      type: object
+      properties:
+        id:
+          pattern: '^-?(?:0|[1-9]\d*)$'
+          type:
+            - integer
+            - string
+          format: int64
+        animalId:
+          pattern: '^-?(?:0|[1-9]\d*)$'
+          type:
+            - integer
+            - string
+          format: int64
+        applicantId:
+          pattern: '^-?(?:0|[1-9]\d*)$'
+          type:
+            - integer
+            - string
+          format: int64
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        phone:
+          type: string
+        conditions:
+          type: string
+        status:
+          enum:
+            - pending
+            - approved
+            - rejected
+            - cancelled
+            - completed
+          type: string
+        decisionNote:
+          type:
+            - 'null'
+            - string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        links:
+          type: object
+          additionalProperties:
+            type: string
+    DecisionRequest:
+      required:
+        - status
+      type: object
+      properties:
+        status:
+          minLength: 1
+          pattern: ^(approved|rejected|cancelled|completed)$
+          enum:
+            - approved
+            - rejected
+            - cancelled
+            - completed
+          type: string
+        reason:
+          maxLength: 2000
+          minLength: 0
+          type:
+            - 'null'
+            - string
+      additionalProperties: false
+      description: pending → approved / rejected; approved → cancelled / completed. rejected / cancelled būtina netuščia reason. Patvirtinimas uždaro priėmimą; užbaigimas jo neatidaro.
+    HealthResponse:
+      required:
+        - status
+      type: object
+      properties:
+        status:
+          enum:
+            - ok
+            - ready
+          type: string
+    JsonElement: { }
+    LoginRequest:
+      required:
+        - email
+        - password
+      type: object
+      properties:
+        email:
+          maxLength: 254
+          minLength: 1
+          type: string
+        password:
+          maxLength: 200
+          minLength: 1
+          type: string
+        twoFactorCode:
+          pattern: '^[0-9]{6}$'
+          type:
+            - 'null'
+            - string
+        recoveryCode:
+          pattern: '^[A-Za-z2-7]{5}-?[A-Za-z2-7]{5}$'
+          type:
+            - 'null'
+            - string
+      additionalProperties: false
+      description: Vietinė paskyra; password tarpai išsaugomi. Pavyzdžio slaptažodis yra sintetinis ir netinka tikram prisijungimui.
+    PageResultOfAnimalResource:
+      required:
+        - items
+        - page
+        - pageSize
+        - totalCount
+        - totalPages
+        - links
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnimalResource'
+        page:
+          pattern: '^-?(?:0|[1-9]\d*)$'
+          type:
+            - integer
+            - string
+          format: int32
+        pageSize:
+          pattern: '^-?(?:0|[1-9]\d*)$'
+          type:
+            - integer
+            - string
+          format: int32
+        totalCount:
+          pattern: '^-?(?:0|[1-9]\d*)$'
+          type:
+            - integer
+            - string
+          format: int32
+        totalPages:
+          pattern: '^-?(?:0|[1-9]\d*)$'
+          type:
+            - integer
+            - string
+          format: int32
+        links:
+          type: object
+          additionalProperties:
+            type: string
+    PageResultOfApplicationResource:
+      required:
+        - items
+        - page
+        - pageSize
+        - totalCount
+        - totalPages
+        - links
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApplicationResource'
+        page:
+          pattern: '^-?(?:0|[1-9]\d*)$'
+          type:
+            - integer
+            - string
+          format: int32
+        pageSize:
+          pattern: '^-?(?:0|[1-9]\d*)$'
+          type:
+            - integer
+            - string
+          format: int32
+        totalCount:
+          pattern: '^-?(?:0|[1-9]\d*)$'
+          type:
+            - integer
+            - string
+          format: int32
+        totalPages:
+          pattern: '^-?(?:0|[1-9]\d*)$'
+          type:
+            - integer
+            - string
+          format: int32
+        links:
+          type: object
+          additionalProperties:
+            type: string
+    PageResultOfShelterResource:
+      required:
+        - items
+        - page
+        - pageSize
+        - totalCount
+        - totalPages
+        - links
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShelterResource'
+        page:
+          pattern: '^-?(?:0|[1-9]\d*)$'
+          type:
+            - integer
+            - string
+          format: int32
+        pageSize:
+          pattern: '^-?(?:0|[1-9]\d*)$'
+          type:
+            - integer
+            - string
+          format: int32
+        totalCount:
+          pattern: '^-?(?:0|[1-9]\d*)$'
+          type:
+            - integer
+            - string
+          format: int32
+        totalPages:
+          pattern: '^-?(?:0|[1-9]\d*)$'
+          type:
+            - integer
+            - string
+          format: int32
+        links:
+          type: object
+          additionalProperties:
+            type: string
+    PageResultOfUserResource:
+      required:
+        - items
+        - page
+        - pageSize
+        - totalCount
+        - totalPages
+        - links
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserResource'
+        page:
+          pattern: '^-?(?:0|[1-9]\d*)$'
+          type:
+            - integer
+            - string
+          format: int32
+        pageSize:
+          pattern: '^-?(?:0|[1-9]\d*)$'
+          type:
+            - integer
+            - string
+          format: int32
+        totalCount:
+          pattern: '^-?(?:0|[1-9]\d*)$'
+          type:
+            - integer
+            - string
+          format: int32
+        totalPages:
+          pattern: '^-?(?:0|[1-9]\d*)$'
+          type:
+            - integer
+            - string
+          format: int32
+        links:
+          type: object
+          additionalProperties:
+            type: string
+    RecoveryCodesResponse:
+      required:
+        - recoveryCodes
+      type: object
+      properties:
+        recoveryCodes:
+          type: array
+          items:
+            type: string
+    RefreshRequest:
+      required:
+        - refreshToken
+      type: object
+      properties:
+        refreshToken:
+          maxLength: 100
+          minLength: 1
+          type: string
+      additionalProperties: false
+      description: Paskutinis gautas refresh tokenas. Saugoti kaip slaptą reikšmę; nespausdinti žurnaluose.
+    RegisterRequest:
+      required:
+        - name
+        - email
+        - password
+      type: object
+      properties:
+        name:
+          maxLength: 120
+          minLength: 2
+          type: string
+        email:
+          maxLength: 254
+          minLength: 1
+          type: string
+        password:
+          maxLength: 128
+          minLength: 12
+          type: string
+      additionalProperties: false
+      description: 'Vieša registracija. password 12–128 simbolių, tarpai išsaugomi. Rolės / prieglaudos laukų nėra.'
+    RoleAssignmentRequest:
+      required:
+        - role
+      type: object
+      properties:
+        role:
+          minLength: 1
+          pattern: ^(administrator|shelterStaff|caregiver)$
+          enum:
+            - administrator
+            - shelterStaff
+            - caregiver
+          type: string
+        shelterId:
+          maximum: 9223372036854776000
+          minimum: 1
+          pattern: '^-?(?:0|[1-9]\d*)$'
+          type:
+            - 'null'
+            - integer
+            - string
+          format: int64
+      additionalProperties: false
+      description: shelterStaff – su esama shelterId; administrator / caregiver – be shelterId (null arba nenurodyta).
+    ShelterPatch:
+      minProperties: 1
+      type: object
+      properties:
+        name:
+          maxLength: 120
+          minLength: 2
+          type: string
+        description:
+          maxLength: 2000
+          minLength: 1
+          type: string
+        city:
+          maxLength: 100
+          minLength: 2
+          type: string
+        address:
+          maxLength: 250
+          minLength: 2
+          type: string
+        email:
+          maxLength: 254
+          minLength: 1
+          type: string
+        phone:
+          maxLength: 30
+          minLength: 7
+          type: string
+      additionalProperties: false
+      description: Dalinis JSON objektas. Nė vienas atskiras laukas neprivalomas; būtinas bent vienas leidžiamas laukas. Tikrinamas su esamu įrašu sujungtas DTO.
+    ShelterRequest:
+      required:
+        - name
+        - description
+        - city
+        - address
+        - email
+        - phone
+      type: object
+      properties:
+        name:
+          maxLength: 120
+          minLength: 2
+          type: string
+        description:
+          maxLength: 2000
+          minLength: 1
+          type: string
+        city:
+          maxLength: 100
+          minLength: 2
+          type: string
+        address:
+          maxLength: 250
+          minLength: 2
+          type: string
+        email:
+          maxLength: 254
+          minLength: 1
+          type: string
+        phone:
+          maxLength: 30
+          minLength: 7
+          type: string
+      additionalProperties: false
+      description: Visi šeši laukai privalomi; tekstai prieš validavimą apkarpomi.
+    ShelterResource:
+      required:
+        - id
+        - name
+        - description
+        - city
+        - address
+        - email
+        - phone
+        - createdAt
+        - updatedAt
+        - links
+      type: object
+      properties:
+        id:
+          pattern: '^-?(?:0|[1-9]\d*)$'
+          type:
+            - integer
+            - string
+          format: int64
+        name:
+          type: string
+        description:
+          type: string
+        city:
+          type: string
+        address:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        links:
+          type: object
+          additionalProperties:
+            type: string
+    ShelterSummary:
+      required:
+        - id
+        - name
+        - city
+      type: object
+      properties:
+        id:
+          pattern: '^-?(?:0|[1-9]\d*)$'
+          type:
+            - integer
+            - string
+          format: int64
+        name:
+          type: string
+        city:
+          type: string
+    TokenResponse:
+      required:
+        - accessToken
+        - tokenType
+        - expiresAt
+        - refreshToken
+        - refreshTokenExpiresAt
+      type: object
+      properties:
+        accessToken:
+          type: string
+          description: 'Pasirašytas HS256 JWT su sub, role, sid, jti, iss, aud, iat, exp. Siunčiamas Authorization: Bearer antraštėje.'
+        tokenType:
+          const: Bearer
+          type: string
+        expiresAt:
+          type: string
+          description: Access JWT galiojimo pabaiga (15 min.).
+          format: date-time
+        refreshToken:
+          type: string
+          description: Neskaidrus 256 bitų tokenas; serveryje saugomas tik SHA-256 hash.
+        refreshTokenExpiresAt:
+          type: string
+          description: Šio refresh tokeno galiojimo pabaiga (7 d.).
+          format: date-time
+    TwoFactorCodeRequest:
+      required:
+        - code
+      type: object
+      properties:
+        code:
+          minLength: 1
+          pattern: '^[0-9]{6}$'
+          type: string
+      additionalProperties: false
+      description: 6 skaitmenų kodas iš autentifikavimo programėlės.
+    TwoFactorDisableRequest:
+      required:
+        - password
+      type: object
+      properties:
+        password:
+          maxLength: 200
+          minLength: 1
+          type: string
+        twoFactorCode:
+          pattern: '^[0-9]{6}$'
+          type:
+            - 'null'
+            - string
+        recoveryCode:
+          pattern: '^[A-Za-z2-7]{5}-?[A-Za-z2-7]{5}$'
+          type:
+            - 'null'
+            - string
+      additionalProperties: false
+      description: Slaptažodis ir lygiai vienas iš twoFactorCode / recoveryCode.
+    TwoFactorSetupResponse:
+      required:
+        - secret
+        - otpauthUri
+        - algorithm
+        - digits
+        - period
+      type: object
+      properties:
+        secret:
+          type: string
+        otpauthUri:
+          type: string
+        algorithm:
+          type: string
+        digits:
+          pattern: '^-?(?:0|[1-9]\d*)$'
+          type:
+            - integer
+            - string
+          format: int32
+        period:
+          pattern: '^-?(?:0|[1-9]\d*)$'
+          type:
+            - integer
+            - string
+          format: int32
+    UserResource:
+      required:
+        - id
+        - name
+        - email
+        - role
+        - shelterId
+        - twoFactorEnabled
+        - createdAt
+        - updatedAt
+        - links
+      type: object
+      properties:
+        id:
+          pattern: '^-?(?:0|[1-9]\d*)$'
+          type:
+            - integer
+            - string
+          format: int64
+        name:
+          type: string
+        email:
+          type: string
+        role:
+          enum:
+            - administrator
+            - shelterStaff
+            - caregiver
+          type: string
+        shelterId:
+          pattern: '^-?(?:0|[1-9]\d*)$'
+          type:
+            - 'null'
+            - integer
+            - string
+          format: int64
+        twoFactorEnabled:
+          type: boolean
+          description: Ar paskyrai įjungtas TOTP 2FA.
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        links:
+          type: object
+          additionalProperties:
+            type: string
+  securitySchemes:
+    Bearer:
+      type: http
+      description: 'Įvesti accessToken iš POST /api/auth/login arba /api/auth/refresh atsakymo, be Bearer priešdėlio. Po logout tos sesijos tokenas atmetamas.'
+      scheme: bearer
+      bearerFormat: JWT
+tags:
+  - name: LaikinaLetena.Api
+  - name: Animals
+  - name: Applications
+  - name: Auth
+  - name: Shelters
+  - name: Users

@@ -1,0 +1,72 @@
+# Builds and tests the API against a disposable PostgreSQL, then deploys it to Azure App Service.
+# Required repository settings (GitHub → Settings → Secrets and variables → Actions):
+#   secret   AZURE_WEBAPP_PUBLISH_PROFILE – the App Service publish profile (XML)
+#   variable AZURE_WEBAPP_NAME            – the App Service name
+# Runtime secrets (JWT key, DB connection string) live only in App Service settings, never here.
+name: API – build, test, deploy to Azure
+
+on:
+  push:
+    branches: [main, lab2]
+    paths: ['backend/**', 'tests/LaikinaLetena.Api.Tests/**', 'global.json', 'LaikinaLetena.slnx', '.config/**', '.github/workflows/azure-api.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: azure-api
+  cancel-in-progress: false
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: laikina_letena
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci-only-disposable
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U ci -d laikina_letena"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # Disposable CI container only; tests create and drop their own lab1_test_* schemas.
+      ConnectionStrings__ShelterDatabase: Host=localhost;Database=laikina_letena;Username=ci;Password=ci-only-disposable
+      DOTNET_NOLOGO: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: dotnet restore LaikinaLetena.slnx --locked-mode
+      - run: dotnet build LaikinaLetena.slnx --configuration Release --no-restore
+      - run: dotnet test LaikinaLetena.slnx --configuration Release --no-build
+      - run: dotnet publish backend/LaikinaLetena.Api/LaikinaLetena.Api.csproj --configuration Release --no-build --output publish
+      - uses: actions/upload-artifact@v4
+        with:
+          name: api
+          path: publish
+          retention-days: 7
+
+  deploy:
+    needs: build-test
+    # lab2 is the active lab branch; manual "Run workflow" appears only once this file is on the default branch.
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/lab2'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ steps.deploy.outputs.webapp-url }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: api
+          path: publish
+      - id: deploy
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ vars.AZURE_WEBAPP_NAME }}
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+          package: publish

@@ -42,6 +42,57 @@ public sealed class Actor : Entity
     public string PasswordHash { get; set; } = "";
     public long? ShelterId { get; set; }
     public Shelter? Shelter { get; set; }
+
+    // Optional TOTP second factor. Secrets are stored encrypted with ASP.NET Core Data Protection.
+    public bool TwoFactorEnabled { get; set; }
+    public string? TwoFactorSecret { get; set; }
+    public string? TwoFactorPendingSecret { get; set; }
+    // Last accepted TOTP time step: a code is accepted once, never again (replay protection).
+    public long? TwoFactorLastStep { get; set; }
+    public int TwoFactorFailures { get; set; }
+    public DateTimeOffset? TwoFactorLockedUntil { get; set; }
+}
+
+// Single-use 2FA fallback code; only its SHA-256 hash is stored.
+public sealed class RecoveryCode
+{
+    public long Id { get; set; }
+    public long ActorId { get; set; }
+    public Actor Actor { get; set; } = null!;
+    public byte[] CodeHash { get; set; } = [];
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? UsedAt { get; set; }
+}
+
+// One login on one client. Revoking it invalidates its refresh-token chain and every access JWT carrying its sid.
+public sealed class AuthSession
+{
+    public Guid Id { get; set; }
+    public long ActorId { get; set; }
+    public Actor Actor { get; set; } = null!;
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? RevokedAt { get; set; }
+    public string? RevokedReason { get; set; }
+}
+
+public static class RevocationReasons
+{
+    public const string Logout = "logout";
+    public const string Reuse = "refreshReuse";
+    public const string RoleChange = "roleChange";
+    public const string TwoFactorEnabled = "twoFactorEnabled";
+}
+
+// Only the SHA-256 hash of the opaque refresh token is stored.
+public sealed class RefreshToken
+{
+    public long Id { get; set; }
+    public Guid SessionId { get; set; }
+    public AuthSession Session { get; set; } = null!;
+    public byte[] TokenHash { get; set; } = [];
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset ExpiresAt { get; set; }
+    public DateTimeOffset? UsedAt { get; set; }
 }
 
 public sealed class Animal : Entity

@@ -18,6 +18,9 @@ public sealed class CurrentActor(ShelterDbContext db, IHttpContextAccessor acces
         return await db.Actors.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw ApiException.Unauthorized();
     }
 
+    public Guid RequireSessionId() =>
+        Guid.TryParse(accessor.HttpContext?.User.FindFirstValue(TokenService.SessionClaim), out var id) ? id : throw ApiException.Unauthorized();
+
     public static void ManageShelter(Actor actor, long shelterId)
     {
         if (actor.Role != Roles.Administrator && !(actor.Role == Roles.Staff && actor.ShelterId == shelterId))

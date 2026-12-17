@@ -18,7 +18,7 @@ namespace LaikinaLetena.Api.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("lab1")
-                .HasAnnotation("ProductVersion", "10.0.14")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -55,6 +55,26 @@ namespace LaikinaLetena.Api.Migrations
 
                     b.Property<long?>("ShelterId")
                         .HasColumnType("bigint");
+
+                    b.Property<bool>("TwoFactorEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("TwoFactorFailures")
+                        .HasColumnType("integer");
+
+                    b.Property<long?>("TwoFactorLastStep")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset?>("TwoFactorLockedUntil")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TwoFactorPendingSecret")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("TwoFactorSecret")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -123,6 +143,32 @@ namespace LaikinaLetena.Api.Migrations
                     b.ToTable("animals", "lab1");
                 });
 
+            modelBuilder.Entity("LaikinaLetena.Api.Models.AuthSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("ActorId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RevokedReason")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorId");
+
+                    b.ToTable("auth_sessions", "lab1");
+                });
+
             modelBuilder.Entity("LaikinaLetena.Api.Models.FosterApplication", b =>
                 {
                     b.Property<long>("Id")
@@ -183,6 +229,71 @@ namespace LaikinaLetena.Api.Migrations
 
                             t.HasCheckConstraint("ck_application_status", "\"Status\" IN ('pending','approved','rejected','cancelled','completed')");
                         });
+                });
+
+            modelBuilder.Entity("LaikinaLetena.Api.Models.RecoveryCode", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("ActorId")
+                        .HasColumnType("bigint");
+
+                    b.Property<byte[]>("CodeHash")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("bytea");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("UsedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorId", "CodeHash")
+                        .IsUnique();
+
+                    b.ToTable("recovery_codes", "lab1");
+                });
+
+            modelBuilder.Entity("LaikinaLetena.Api.Models.RefreshToken", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<byte[]>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("bytea");
+
+                    b.Property<DateTimeOffset?>("UsedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SessionId");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.ToTable("refresh_tokens", "lab1");
                 });
 
             modelBuilder.Entity("LaikinaLetena.Api.Models.Shelter", b =>
@@ -255,6 +366,17 @@ namespace LaikinaLetena.Api.Migrations
                     b.Navigation("Shelter");
                 });
 
+            modelBuilder.Entity("LaikinaLetena.Api.Models.AuthSession", b =>
+                {
+                    b.HasOne("LaikinaLetena.Api.Models.Actor", "Actor")
+                        .WithMany()
+                        .HasForeignKey("ActorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Actor");
+                });
+
             modelBuilder.Entity("LaikinaLetena.Api.Models.FosterApplication", b =>
                 {
                     b.HasOne("LaikinaLetena.Api.Models.Animal", "Animal")
@@ -272,6 +394,28 @@ namespace LaikinaLetena.Api.Migrations
                     b.Navigation("Animal");
 
                     b.Navigation("Applicant");
+                });
+
+            modelBuilder.Entity("LaikinaLetena.Api.Models.RecoveryCode", b =>
+                {
+                    b.HasOne("LaikinaLetena.Api.Models.Actor", "Actor")
+                        .WithMany()
+                        .HasForeignKey("ActorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Actor");
+                });
+
+            modelBuilder.Entity("LaikinaLetena.Api.Models.RefreshToken", b =>
+                {
+                    b.HasOne("LaikinaLetena.Api.Models.AuthSession", "Session")
+                        .WithMany()
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Session");
                 });
 
             modelBuilder.Entity("LaikinaLetena.Api.Models.Shelter", b =>

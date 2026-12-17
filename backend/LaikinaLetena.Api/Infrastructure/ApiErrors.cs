@@ -5,9 +5,12 @@ using Npgsql;
 
 namespace LaikinaLetena.Api.Infrastructure;
 
-public sealed class ApiException(int status, string message) : Exception(message)
+public sealed class ApiException(int status, string message, IReadOnlyDictionary<string, object?>? extensions = null,
+    int? retryAfterSeconds = null) : Exception(message)
 {
     public int Status { get; } = status;
+    public IReadOnlyDictionary<string, object?> Extensions { get; } = extensions ?? new Dictionary<string, object?>();
+    public int? RetryAfterSeconds { get; } = retryAfterSeconds;
     public static ApiException Missing() => new(404, "Išteklius nerastas nurodytoje apimtyje.");
     public static ApiException Invalid(string message) => new(400, message);
     public static ApiException Conflict(string message) => new(409, message);
@@ -27,13 +30,21 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
             : "Užklausos apdoroti nepavyko.";
         if (status == 500) { logger.LogError("Request failed with {ExceptionType}", error.GetType().Name); }
         context.Response.StatusCode = status;
-        await context.Response.WriteAsJsonAsync(new ProblemDetails
+        // RFC 9110: every 401 names the authentication scheme, including rejected login / refresh credentials.
+        if (status == 401) { context.Response.Headers.WWWAuthenticate = "Bearer"; }
+        if (error is ApiException { RetryAfterSeconds: int retryAfter })
+        {
+            context.Response.Headers.RetryAfter = retryAfter.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+        var problem = new ProblemDetails
         {
             Status = status,
             Title = status == 500 ? "Serverio klaida" : "Užklausa neįvykdyta",
             Detail = detail,
             Instance = context.Request.Path
-        }, options: (System.Text.Json.JsonSerializerOptions?)null, contentType: "application/problem+json", cancellationToken: ct);
+        };
+        foreach (var (key, value) in (error as ApiException)?.Extensions ?? new Dictionary<string, object?>()) { problem.Extensions[key] = value; }
+        await context.Response.WriteAsJsonAsync(problem, options: (System.Text.Json.JsonSerializerOptions?)null, contentType: "application/problem+json", cancellationToken: ct);
         return true;
     }
 }
