@@ -1,6 +1,6 @@
 # LAB 1 API sutartis
 
-Versija: 2026-11-05. API skirta vietiniam LAB 1 etapui. Šiame etape teikiamas bazinis JWT prisijungimas ir serverio teisių tikrinimas. Refresh, logout / tokenų atšaukimas ir galutinė auth sutartis lieka L2; viešas publikavimas nevykdomas.
+Versija: 2026-12-17. API skirta vietiniam LAB 1 etapui. Šiame etape teikiamas bazinis JWT prisijungimas ir serverio teisių tikrinimas. Refresh, logout / tokenų atšaukimas ir galutinė auth sutartis lieka L2; viešas publikavimas nevykdomas.
 
 ## Ištekliai ir operacijos
 
@@ -19,7 +19,7 @@ Papildomi keliai:
 - PATCH `/foster-applications/{id}/status`: darbuotojo / administratoriaus sprendimas su `status` ir, kai būtina, `reason`.
 - GET `/health`: proceso patikra; GET `/health/ready`: DB ryšio patikra be slaptos informacijos.
 
-POST grąžina 201, Location ir resursą; GET / PATCH – 200; DELETE – 204 be turinio. Neegzistuojantys ir nesusiję hierarchijos ID – 404; neteisinga įvestis / JSON – 400; būsenų, ryšių ar vienintelės patvirtintos globos konfliktas – 409. Paraiškų prieigai trūkstant galiojančio prisijungimo – 401, netinkamai rolei ar svetimiems duomenims – 403. Netikėtos klaidos neatskleidžia DB detalių; numatyti klaidingi scenarijai neturi sukelti 500.
+Vykdomos sutarties pirminis šaltinis – DTO / maršrutai ir Infrastructure/Lab1OpenApiTransformer.cs; [YAML](../../api-spec.yaml) ir [JSON](../openapi/lab1.openapi.json) yra tikrinami eksportai. POST grąžina 201, Location ir resursą; GET / PATCH – 200; DELETE – 204 be turinio. Neegzistuojantys ir nesusiję hierarchijos ID – 404; neteisinga įvestis / JSON – 400; būsenų, ryšių ar vienintelės patvirtintos globos konfliktas – 409. Paraiškų prieigai trūkstant galiojančio prisijungimo – 401, netinkamai rolei ar svetimiems duomenims – 403. Nepalaikomas kūno medijos tipas – 415; readiness DB / migracijų neparengties atsakas – 503. Programos grąžinamos netikėtos klaidos – 500 su saugiu ProblemDetails ir laikomos nepavykusia patikra. Netikėtos klaidos neatskleidžia DB detalių; numatyti klaidingi scenarijai neturi sukelti 500.
 
 ## Duomenų sutartys
 
@@ -53,3 +53,14 @@ Administratorius valdo prieglaudas, gyvūnus ir paraiškas; darbuotojas tvarko t
 Kiekvienam CRUD ir LIST – teigiamas scenarijus; papildomai neteisingi DTO, neegzistuojantys / nesusiję ID, FK konfliktai, datų ribos, PATCH išsaugojimas / null, puslapiavimo ribos, kombinaciniai filtrai, hypermedia tikslai, sudėtinis gyvūno atsakymas ir dviejų patvirtinimų lenktynės. Tikros PostgreSQL patikros atskiriamos nuo grynų validavimo testų. Testų DB / schemos neturi keisti kitų duomenų.
 
 Techninis pagrindas: [ASP.NET Core integraciniai testai](https://learn.microsoft.com/en-us/aspnet/core/test/integration-tests?view=aspnetcore-10.0), [PostgreSQL daliniai indeksai](https://www.postgresql.org/docs/18/indexes-partial.html), [Npgsql EF Core provider](https://www.nuget.org/packages/Npgsql.EntityFrameworkCore.PostgreSQL/10.0.3).
+
+
+## Kontrakto patikslinimai
+
+Animal kūrimui privalomi shelterId, name ir description. Nenurodžius species naudojama other, sex – unknown, acceptingApplications – true. PATCH turi atskiras schemas be privalomų atskirų laukų, su minProperties=1 ir additionalProperties=false. Nenurodytos reikšmės išlieka, null panaikina tik birthDate / photoUrl.
+
+Update-OpenApi.ps1 atnaujina abu eksportus iš to paties gyvo generatoriaus TestServer aplinkoje, DB nereikia. Su -Check ar įprastu OpenApiContractTests vykdymu failai nekeičiami. Tikrinami 13 kelių / 22 operacijos, JSON ir YAML sintaksė, OpenAPI taisyklės, lokalios nuorodos, media pavyzdžiai ir atitikimas. ContractAssertions tikrina šiame kontrakte naudojamus schemų raktažodžius; tai nėra bendros paskirties viso JSON Schema standarto validatorius.
+
+50 užklausų Postman rinkinys apima visas 22 dokumentuotas API operacijas ir papildomą dokumento GET. ApiCollectionTests vykdo jo HTTP dalį tikrame Kestrel ir izoliuotose PostgreSQL schemose bei tikrina tikrus atsakymus pagal kontraktą. Postman skriptų sintaksės patikra nėra tikras Postman variklio paleidimas.
+
+Gimimo ir globos datų tarpusavio sąlygos, nuotraukos URL, tekstų normalizavimas, teisės ir būsenų perėjimai taip pat aprašyti operacijų / schemų tekstuose ir tikrinami serverio paslaugose. Šių priklausomybių negalima pakeisti vien paprastu statiniu lauko tipu.

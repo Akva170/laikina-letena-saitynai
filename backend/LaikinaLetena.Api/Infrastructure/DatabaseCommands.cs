@@ -28,7 +28,35 @@ public static class DatabaseCommands
         {
             while (await reader.ReadAsync()) { Console.WriteLine($"Existing table: {reader.GetString(0)}.{reader.GetString(1)}"); }
         }
-        if (!initialize) { return 0; }
+        if (!initialize)
+        {
+            // Read-only audit of the existing working schema; never initialize it here.
+            await using var tables = new NpgsqlCommand("""
+                SELECT to_regclass('lab1.shelters') IS NOT NULL
+                   AND to_regclass('lab1.animals') IS NOT NULL
+                   AND to_regclass('lab1.foster_applications') IS NOT NULL
+                """, connection);
+            if ((bool)(await tables.ExecuteScalarAsync())! is false)
+            {
+                Console.WriteLine("Read-only lab1 audit skipped: domain tables are not initialized; no data changed.");
+                return 0;
+            }
+            await using var counts = new NpgsqlCommand("""
+                SELECT
+                  (SELECT count(*) FROM lab1.shelters),
+                  (SELECT count(*) FROM lab1.animals),
+                  (SELECT count(*) FROM lab1.foster_applications),
+                  (SELECT count(*) FROM lab1.shelters WHERE length(trim("Name")) > 1 AND length(trim("Description")) > 0),
+                  (SELECT count(*) FROM lab1.animals WHERE length(trim("Name")) > 0 AND length(trim("Description")) > 0),
+                  (SELECT count(*) FROM lab1.foster_applications WHERE length(trim("Conditions")) >= 5 AND "EndDate" > "StartDate"),
+                  (SELECT count(*) FROM lab1.animals a LEFT JOIN lab1.shelters s ON a."ShelterId" = s."Id" WHERE s."Id" IS NULL),
+                  (SELECT count(*) FROM lab1.foster_applications f LEFT JOIN lab1.animals a ON f."AnimalId" = a."Id" WHERE a."Id" IS NULL)
+                """, connection);
+            await using var audit = await counts.ExecuteReaderAsync();
+            await audit.ReadAsync();
+            Console.WriteLine($"Read-only lab1 audit: shelters={audit.GetInt64(0)}; animals={audit.GetInt64(1)}; applications={audit.GetInt64(2)}; meaningful={audit.GetInt64(3)}/{audit.GetInt64(4)}/{audit.GetInt64(5)}; orphan_animals={audit.GetInt64(6)}; orphan_applications={audit.GetInt64(7)}.");
+            return 0;
+        }
         await using var guard = new NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'lab1') AND to_regclass('lab1.\"__EFMigrationsHistory\"') IS NULL", connection);
         if ((bool)(await guard.ExecuteScalarAsync())!)
         {

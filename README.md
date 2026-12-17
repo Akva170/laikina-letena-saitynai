@@ -54,13 +54,15 @@ Pirma komanda tikrina autentifikuotą ryšį ir išvardija lentelių pavadinimus
 dotnet run --project backend/LaikinaLetena.Api --launch-profile http
 ```
 
-API: `http://localhost:5123`. Proceso patikra: `/health`, DB / migracijų parengtis: `/health/ready`, gyvas OpenAPI: `/openapi/v1.json`. Stabdymas – Ctrl+C tame pačiame lange. HTML sąsaja šiame etape nesukurta; `/` nėra programos puslapis.
+API: `http://localhost:5123`. Swagger UI: **`http://localhost:5123/swagger`**. Proceso patikra: `/health`, DB / migracijų parengtis: `/health/ready`, gyvas OpenAPI: `/openapi/v1.json`. Stabdymas – Ctrl+C tame pačiame lange. Swagger skirtas API užklausoms; React naudotojo sąsaja numatyta LAB 3. `/` nėra programos puslapis.
+
+Swagger lange išskleisti metodą, spausti **Try it out**, užpildyti laukus ir **Execute**. Apsaugotiems metodams pirmiausia atlikti `POST /api/auth/login`, nukopijuoti tik `accessToken` reikšmę ir įvesti per **Authorize**, be `Bearer` priešdėlio. Detalūs [Swagger žingsniai ir ekranvaizdžiai](docs/openapi/README.md#swagger-demonstracija), [Postman importavimas ir vykdymas](tests/api/README.md#postman-naudojimas).
 
 ## API ir vietinės paskyros
 
 - [API sutartis](docs/contracts/api-contract.md): DTO, filtrai, PATCH, būsenos ir klaidos.
-- [Skaitomas API aprašas ir pavyzdžiai](docs/openapi/README.md), [OpenAPI eksportas](docs/openapi/lab1.openapi.json).
-- [40 užklausų rinkinys ir naudojimas](tests/api/README.md).
+- [Skaitomas API aprašas ir pavyzdžiai](docs/openapi/README.md), [OpenAPI JSON eksportas](docs/openapi/lab1.openapi.json), [api-spec.yaml](api-spec.yaml).
+- [50 užklausų rinkinys ir naudojimas](tests/api/README.md).
 - [L1-01–L1-10 patikros ir išsaugojimo istorija](docs/verification/lab1.md).
 
 | Prisijungimo el. paštas | Rolė | Apimtis |
@@ -93,8 +95,46 @@ Visą HTTP rinkinį galima tikrinti atskirai, nepaleidus API kitame lange:
 dotnet test LaikinaLetena.slnx --no-restore --filter FullyQualifiedName~ApiCollectionTests --logger 'console;verbosity=normal'
 ```
 
-Ši patikra naudoja tikrą Kestrel loopback adresą su automatiniu portu ir tikrą PostgreSQL. Ji pakartoja rinkinio HTTP užklausas, tikrina statusus / kintamųjų perėmimą ir visų OpenAPI operacijų padengimą. Postman JavaScript variklis joje nevykdomas. Likę HTTP testai naudoja ASP.NET Core TestServer su tikra PostgreSQL baze; DB konkurencijos pakaitalas atmintyje nenaudojamas.
+Ši patikra naudoja tikrą Kestrel loopback adresą su automatiniu portu ir tikrą PostgreSQL. Ji pakartoja rinkinio HTTP užklausas, tikrina statusus, medijos tipus, kūnus pagal gyvą kontraktą, Location, tuščius 204, kintamųjų perėmimą ir visų 22 OpenAPI operacijų padengimą. Atskiras theory variantas vykdo 5 pasiruošimo ir 17 demonstracijos užklausų. Postman JavaScript variklis joje nevykdomas. Likę HTTP testai naudoja ASP.NET Core TestServer su tikra PostgreSQL baze; DB konkurencijos pakaitalas atmintyje nenaudojamas.
 
 ## Diagramos redagavimas
 
 `deployment.drawio` yra nesuspaustas XML modelis diagrams.net įrankiui. Jį galima atidaryti naršyklėje per diagrams.net „Device“ / „Open From Device“; naujo įrankio diegti nereikia. Eksportas `deployment.svg` pateikiamas tiesioginei peržiūrai. Pakeitus modelį eksportą ir PDF reikia atnaujinti kartu. Modelyje nėra paslapčių ar tiekėjo prisijungimų.
+
+
+## L1 užbaigimo būsena, 2026-12-17
+
+**Parengta rankinei patikrai.** 52/52 automatiniai testai sėkmingi; locked restore, Release build ir formato patikra sėkmingi. Build: 0 klaidų, 2 NU1903 įspėjimai dėl esamos tranzityvios Microsoft.Bcl.Cryptography 10.0.2 priklausomybės. [Šviežia L1 įrodymų matrica](docs/verification/lab1.md).
+
+Gyvas OpenAPI, Swagger, JSON eksportas ir šaknies YAML remiasi tais pačiais kodo metaduomenimis. Eksportams atnaujinti vykdyti:
+
+~~~powershell
+& .\scripts\Update-OpenApi.ps1
+~~~
+
+Tik atitikčiai tikrinti vykdyti:
+
+~~~powershell
+& .\scripts\Update-OpenApi.ps1 -Check
+~~~
+
+Pakartojamai vietinei demonstracijai vykdyti:
+
+~~~powershell
+& .\scripts\Invoke-Lab1Demo.ps1 -DelayMs 850
+~~~
+
+Tikras .NET Kestrel HTTP scenarijus pamatuotas 14,933 s (17 užklausų, 16 tarpų po 850 ms); setup/login 0,777 s atskirai. Postman JavaScript / vartotojos Runner vykdymas patvirtinti: 283/283, DEMO 132/132 ir 15,430 s. Bendras L1 priėmimas bei rankinių įrašų sutvarkymas sekami atskirai. [Detalūs rankiniai žingsniai, JSON ir kadrai](C:/AI-Workspace/Outputs/laikina-letena/L1_Patikra_ir_ekranvaizdziu_instrukcija.md). Trumpas Postman pasirinkimas: tik 5 [SETUP] ir 17 [DEMO]; visas regresinis pasirinkimas – visos 50 užklausų.
+
+LAB 2, React, Docker, publikavimas ir galutinė ataskaita nepradėti. L1 pakeitimai parengti vienam vietiniam commit pagal vartotojos 2026-12-17 leidimą. Push į šį leidimą neįeina.
+
+
+## Vartotojos Postman rezultatai, 2026-12-17
+
+Tikras Postman Desktop 12.41.3 JavaScript / GUI vykdymas patvirtintas vartotojos pateiktais ekranvaizdžiais. Visas L1 rinkinys: 283/283 assertions sėkmingi, Failed=0, Errors=0, Skipped=0, bendra Runner trukmė 10,985 s. Trumpas 5 SETUP + 17 DEMO pasirinkimas: 132/132 assertions sėkmingi, Failed=0, Errors=0, Skipped=0; bendra Runner trukmė 22,179 s. Paskutinio DEMO testo parodyta matuojamos dalies trukmė **15430 ms (15,430 s)**, setup/login neįeina; Delay=850 ms. Tai tikras Postman matavimas, atskiras nuo ankstesnio .NET Stopwatch 14933,4 ms rezultato. Apytikslės 15 s demonstracijos reikalavimas patvirtintas.
+
+Ankstesni nepilni pasirinkimai su praleistomis priklausomomis užklausomis buvo nesėkmingi; jų 400/405 ir 401 rezultatai nelaikomi sėkme. Galutinis teisingas pasirinkimas praėjo visas patikras. Paskutinės sukurtos demonstracijos prieglaudos DELETE /api/shelters/10 grąžino 204, patikrintas tuščias kūnas ir Content-Type nebuvimas. Tai nepatvirtina atskirai Swagger sukurtų rankinių įrašų sutvarkymo.
+
+Ekranvaizdžiai (vartotojos pateikti, ne sugeneruoti): [42-postman-full-run.png](C:/AI-Workspace/Outputs/laikina-letena/L1-ekranvaizdziai/42-postman-full-run.png), [43-postman-demo-run.png](C:/AI-Workspace/Outputs/laikina-letena/L1-ekranvaizdziai/43-postman-demo-run.png), [44-postman-demo-time.png](C:/AI-Workspace/Outputs/laikina-letena/L1-ekranvaizdziai/44-postman-demo-time.png).
+
+Postman vykdymo ir demonstracijos spraga uždaryta. Rankinių Swagger bandymų įrašų sutvarkymas, bendras vartotojos L1 priėmimas, temos patvirtinimas / gynimas / pateikimas ir atskirai autorizuojamas Git išsaugojimas lieka atskiri punktai. Kodas, Word/PDF, L2 ir Git istorija šiuo rezultatų įrašu nekeičiami.

@@ -2,7 +2,7 @@
   "info": {
     "name": "Laikina letena — LAB 1",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Vykdoma nurodyta tvarka vietinėje aplinkoje. Sukurti įrašai sėkmingo scenarijaus pabaigoje pašalinami. Demo slaptažodis įvedamas tik vietiniame aplinkos kintamajame. Pradiniai įrašai nekeičiami."
+    "description": "LAB 1: visi endpoint ir turinio / antraščių patikros. Visas rinkinys: 50 užklausų. Trumpas vykdymas: tik [SETUP] ir [DEMO] (5 pasiruošimo + 17 matuojamų: 15 CRUD/LIST ir 400/404). Nežymėti kitų užklausų trumpam vykdymui. Viena iteracija, delay 0. Tokenai ir ID tik pm.variables vykdymo atmintyje; pradiniai įrašai nekeičiami. Pilnas vykdymas apima būsenas ir užtrunka kitaip; jo trukmė nėra 17 užklausų demonstracijos trukmė."
   },
   "event": [
     {
@@ -10,7 +10,115 @@
       "script": {
         "type": "text/javascript",
         "exec": [
+          "if (!pm.environment.get(\"demoPassword\")) throw new Error(\"Trūksta vietinio demoPassword\");",
           "pm.variables.set(\"passwordJson\", JSON.stringify(pm.environment.get(\"demoPassword\")));"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.test(\"HTTP \"+pm.variables.get(\"expectedStatus\"), () => pm.response.to.have.status(Number(pm.variables.get(\"expectedStatus\"))));",
+          "pm.test(\"Nėra netikėto 5xx\", () => pm.expect(pm.response.code).to.be.below(500));",
+          "const code = pm.response.code;",
+          "const rawUrl = pm.variables.replaceIn(pm.request.url.toString());",
+          "const route = rawUrl.replace(/^https?:\\/\\/[^/]+/, \"\").split(\"?\")[0];",
+          "if (code === 204) {",
+          "  pm.test(\"204 kūnas tuščias\", () => pm.expect(pm.response.text()).to.equal(\"\"));",
+          "  pm.test(\"204 be Content-Type\", () => pm.expect(pm.response.headers.has(\"Content-Type\")).to.equal(false));",
+          "} else {",
+          "  pm.test(\"Tikslus JSON media tipas\", () => pm.expect(pm.response.headers.get(\"Content-Type\").split(\";\")[0]).to.equal(code >= 400 ? \"application/problem+json\" : \"application/json\"));",
+          "  const data = pm.response.json();",
+          "  if (code >= 400) {",
+          "    pm.test(\"ProblemDetails statusas ir pavadinimas\", () => {",
+          "      pm.expect(data.status).to.equal(code);",
+          "      pm.expect(data.title).to.be.a(\"string\").and.not.empty;",
+          "      if (data.instance) pm.expect(data.instance).to.equal(route);",
+          "      pm.expect(JSON.stringify(data)).not.to.include(\"PasswordHash\");",
+          "      pm.expect(JSON.stringify(data)).not.to.include(\"Npgsql\");",
+          "    });",
+          "    if (code === 401) pm.test(\"Bearer iššūkis\", () => pm.expect(pm.response.headers.get(\"WWW-Authenticate\")).to.include(\"Bearer\"));",
+          "  } else if (route === \"/api/auth/login\") {",
+          "    pm.test(\"JWT sutartis\", () => {",
+          "      pm.expect(data.tokenType).to.equal(\"Bearer\");",
+          "      pm.expect(data.accessToken.split(\".\")).to.have.lengthOf(3);",
+          "      pm.expect(Date.parse(data.expiresAt)).to.be.above(Date.now());",
+          "    });",
+          "  } else if (route.startsWith(\"/health\")) {",
+          "    pm.test(\"Diagnostikos turinys\", () => pm.expect(data.status).to.equal(route.endsWith(\"ready\") ? \"ready\" : \"ok\"));",
+          "  } else if (route.startsWith(\"/openapi\")) {",
+          "    pm.test(\"OpenAPI aprėptis ir Bearer\", () => {",
+          "      pm.expect(Object.keys(data.paths)).to.have.lengthOf(13);",
+          "      pm.expect(data.components.securitySchemes.Bearer.scheme).to.equal(\"bearer\");",
+          "      pm.expect(data.paths[\"/health/ready\"].get.responses).to.have.property(\"503\");",
+          "    });",
+          "  } else {",
+          "    function resource(x) {",
+          "      pm.expect(x.id).to.be.a(\"number\").and.above(0);",
+          "      pm.expect(Number.isNaN(Date.parse(x.createdAt))).to.equal(false);",
+          "      pm.expect(Number.isNaN(Date.parse(x.updatedAt))).to.equal(false);",
+          "      pm.expect(x.links.self).to.match(/^\\/api\\//);",
+          "      if (x.shelterId !== undefined) {",
+          "        pm.expect(x.shelter.id).to.equal(x.shelterId);",
+          "        pm.expect(x.shelter.name).to.be.a(\"string\").and.not.empty;",
+          "        pm.expect(x.shelter.city).to.be.a(\"string\").and.not.empty;",
+          "        pm.expect(x.links.shelter).to.equal(\"/api/shelters/\"+x.shelterId);",
+          "        pm.expect(x.links.applications).to.equal(\"/api/shelters/\"+x.shelterId+\"/animals/\"+x.id+\"/foster-applications\");",
+          "        pm.expect([\"dog\",\"cat\",\"other\"]).to.include(x.species);",
+          "      } else if (x.applicantId !== undefined) {",
+          "        pm.expect(x.animalId).to.be.above(0);",
+          "        pm.expect(Date.parse(x.endDate)).to.be.above(Date.parse(x.startDate));",
+          "        pm.expect(x.links.animal).to.equal(\"/api/animals/\"+x.animalId);",
+          "        pm.expect([\"pending\",\"approved\",\"rejected\",\"cancelled\",\"completed\"]).to.include(x.status);",
+          "      } else {",
+          "        pm.expect(x.name).to.be.a(\"string\").and.not.empty;",
+          "        pm.expect(x.email).to.include(\"@\");",
+          "        pm.expect(x.links.animals).to.equal(\"/api/shelters/\"+x.id+\"/animals\");",
+          "      }",
+          "    }",
+          "    pm.test(\"Resursai, ryšiai ir prasmingi laukai\", () => (data.items || [data]).forEach(resource));",
+          "    if (data.items) {",
+          "      pm.test(\"Puslapiai ir filtrai\", () => {",
+          "        const query = {};",
+          "        (rawUrl.split(\"?\")[1] || \"\").split(\"&\").filter(Boolean).forEach(p => {const a=p.split(\"=\");query[decodeURIComponent(a[0])]=decodeURIComponent(a[1]);});",
+          "        pm.expect(data.page).to.equal(Number(query.page || 1));",
+          "        pm.expect(data.pageSize).to.equal(Number(query.pageSize || 20));",
+          "        pm.expect(data.items.length).to.be.at.most(data.pageSize);",
+          "        pm.expect(data.totalPages).to.equal(Math.ceil(data.totalCount/data.pageSize));",
+          "        [\"self\",\"first\",\"last\"].forEach(k => pm.expect(data.links[k]).to.include(\"page=\"));",
+          "        if (data.page < data.totalPages) pm.expect(data.links.next).to.include(\"page=\"+(data.page+1));",
+          "        data.items.forEach((x,index) => {",
+          "          if (index) pm.expect(x.id).to.be.above(data.items[index-1].id);",
+          "          [\"city\",\"species\",\"sex\",\"status\",\"animalId\",\"acceptingApplications\"].forEach(k => {",
+          "            if (query[k] !== undefined) pm.expect(String(x[k]).toLowerCase()).to.equal(query[k].toLowerCase());",
+          "          });",
+          "          if (query.shelterId && x.shelterId !== undefined) pm.expect(x.shelterId).to.equal(Number(query.shelterId));",
+          "          if (query.search) pm.expect((x.name+\" \"+x.description).toLowerCase()).to.include(query.search.toLowerCase());",
+          "          if (x.applicantId && pm.request.headers.get(\"Authorization\").includes(\"caregiverToken\")) pm.expect(x.applicantId).to.equal(4);",
+          "        });",
+          "      });",
+          "    } else {",
+          "      pm.test(\"Kūno laukai atitinka įrašą\", () => {",
+          "        if (pm.request.body && pm.request.body.raw && code < 300) {",
+          "          const input=JSON.parse(pm.variables.replaceIn(pm.request.body.raw));",
+          "          Object.keys(input).filter(k => k !== \"reason\").forEach(k => pm.expect(data[k]).to.deep.equal(input[k]));",
+          "          if (input.reason !== undefined) pm.expect(data.decisionNote).to.equal(input.reason);",
+          "        }",
+          "        if (pm.request.method === \"GET\" || pm.request.method === \"PATCH\") {",
+          "          const end=route.match(/\\/(\\d+)(?:\\/status)?$/);",
+          "          if (end) pm.expect(data.id).to.equal(Number(end[1]));",
+          "        }",
+          "        if (route.includes(\"/animals/\") && route.includes(\"/foster-applications/\")) pm.expect(data.animalId).to.equal(Number(pm.variables.get(\"animalId\")));",
+          "      });",
+          "      if (code === 201) pm.test(\"201 Location ir savininkas\", () => {",
+          "        pm.expect(pm.response.headers.get(\"Location\")).to.equal(data.links.self);",
+          "        if (data.applicantId) {pm.expect(data.applicantId).to.equal(4);pm.expect(data.status).to.equal(\"pending\");}",
+          "      });",
+          "    }",
+          "  }",
+          "}"
         ]
       }
     }
@@ -29,6 +137,10 @@
       "value": ""
     },
     {
+      "key": "otherCaregiverToken",
+      "value": ""
+    },
+    {
       "key": "shelterId",
       "value": ""
     },
@@ -43,7 +155,7 @@
   ],
   "item": [
     {
-      "name": "Proceso patikra",
+      "name": "[SETUP] Proceso patikra",
       "request": {
         "method": "GET",
         "header": [],
@@ -51,11 +163,21 @@
       },
       "event": [
         {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 200);",
+              "[\"adminToken\", \"caregiverToken\", \"staffToken\", \"otherCaregiverToken\", \"shelterId\", \"animalId\", \"applicationId\", \"demoElapsedMs\", \"demoStartedAt\"].forEach(k => pm.variables.set(k, \"\"));"
+            ]
+          }
+        },
+        {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(200));"
             ]
           }
         }
@@ -63,10 +185,13 @@
       "x-verification": {
         "status": 200,
         "capture": {}
-      }
+      },
+      "x-demo": false,
+      "x-demo-core": false,
+      "x-setup": true
     },
     {
-      "name": "DB parengtis",
+      "name": "[SETUP] DB parengtis",
       "request": {
         "method": "GET",
         "header": [],
@@ -74,11 +199,20 @@
       },
       "event": [
         {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 200);"
+            ]
+          }
+        },
+        {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(200));"
             ]
           }
         }
@@ -86,10 +220,13 @@
       "x-verification": {
         "status": 200,
         "capture": {}
-      }
+      },
+      "x-demo": false,
+      "x-demo-core": false,
+      "x-setup": true
     },
     {
-      "name": "OpenAPI dokumentas",
+      "name": "[SETUP] OpenAPI dokumentas",
       "request": {
         "method": "GET",
         "header": [],
@@ -97,11 +234,20 @@
       },
       "event": [
         {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 200);"
+            ]
+          }
+        },
+        {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(200));"
             ]
           }
         }
@@ -109,10 +255,13 @@
       "x-verification": {
         "status": 200,
         "capture": {}
-      }
+      },
+      "x-demo": false,
+      "x-demo-core": false,
+      "x-setup": true
     },
     {
-      "name": "Administratoriaus prisijungimas",
+      "name": "[SETUP] Administratoriaus prisijungimas",
       "request": {
         "method": "POST",
         "header": [
@@ -134,12 +283,21 @@
       },
       "event": [
         {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 200);"
+            ]
+          }
+        },
+        {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-              "if (pm.response.code === 200) pm.collectionVariables.set(\"adminToken\", pm.response.json()[\"accessToken\"]);"
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) pm.variables.set(\"adminToken\", pm.response.json()[\"accessToken\"]);"
             ]
           }
         }
@@ -149,10 +307,169 @@
         "capture": {
           "adminToken": "accessToken"
         }
-      }
+      },
+      "x-demo": false,
+      "x-demo-core": false,
+      "x-setup": true
     },
     {
-      "name": "Prieglaudų filtrai ir puslapis",
+      "name": "[SETUP] Globėjo prisijungimas",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"caregiver1@example.test\",\n  \"password\": {{passwordJson}}\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 200);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) pm.variables.set(\"caregiverToken\", pm.response.json()[\"accessToken\"]);"
+            ]
+          }
+        }
+      ],
+      "x-verification": {
+        "status": 200,
+        "capture": {
+          "caregiverToken": "accessToken"
+        }
+      },
+      "x-demo": false,
+      "x-demo-core": false,
+      "x-setup": true
+    },
+    {
+      "name": "Darbuotojo prisijungimas",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"kaunas@example.test\",\n  \"password\": {{passwordJson}}\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 200);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) pm.variables.set(\"staffToken\", pm.response.json()[\"accessToken\"]);"
+            ]
+          }
+        }
+      ],
+      "x-verification": {
+        "status": 200,
+        "capture": {
+          "staffToken": "accessToken"
+        }
+      },
+      "x-demo": false,
+      "x-demo-core": false,
+      "x-setup": false
+    },
+    {
+      "name": "Antro globėjo prisijungimas",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\":\"caregiver2@example.test\",\"password\":{{passwordJson}}}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "x-verification": {
+        "status": 200,
+        "capture": {
+          "otherCaregiverToken": "accessToken"
+        }
+      },
+      "x-demo": false,
+      "x-demo-core": false,
+      "x-setup": false,
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 200);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) pm.variables.set(\"otherCaregiverToken\", pm.response.json()[\"accessToken\"]);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "[DEMO] Prieglaudų filtrai ir puslapis",
       "request": {
         "method": "GET",
         "header": [],
@@ -160,34 +477,22 @@
       },
       "event": [
         {
-          "listen": "test",
+          "listen": "prerequest",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+              "pm.variables.set(\"expectedStatus\", 200);",
+              "pm.variables.set(\"demoStartedAt\", Date.now());"
             ]
           }
-        }
-      ],
-      "x-verification": {
-        "status": 200,
-        "capture": {}
-      }
-    },
-    {
-      "name": "Prieglaudos detalės",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": "{{baseUrl}}/api/shelters/1"
-      },
-      "event": [
+        },
         {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Prasmingas netuščias filtruotas sąrašas\", () => pm.expect(pm.response.json().items.length).to.be.above(0));"
             ]
           }
         }
@@ -195,10 +500,13 @@
       "x-verification": {
         "status": 200,
         "capture": {}
-      }
+      },
+      "x-demo": true,
+      "x-demo-core": true,
+      "x-setup": false
     },
     {
-      "name": "Prieglaudos kūrimas",
+      "name": "[DEMO] Prieglaudos kūrimas",
       "request": {
         "method": "POST",
         "header": [
@@ -224,12 +532,21 @@
       },
       "event": [
         {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 201);"
+            ]
+          }
+        },
+        {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
-              "if (pm.response.code === 201) pm.collectionVariables.set(\"shelterId\", pm.response.json()[\"id\"]);"
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(201));",
+              "if (pm.response.code === 201) pm.variables.set(\"shelterId\", pm.response.json()[\"id\"]);"
             ]
           }
         }
@@ -239,10 +556,48 @@
         "capture": {
           "shelterId": "id"
         }
-      }
+      },
+      "x-demo": true,
+      "x-demo-core": true,
+      "x-setup": false
     },
     {
-      "name": "Prieglaudos keitimas",
+      "name": "[DEMO] Prieglaudos detalės",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/shelters/{{shelterId}}"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 200);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ],
+      "x-verification": {
+        "status": 200,
+        "capture": {}
+      },
+      "x-demo": true,
+      "x-demo-core": true,
+      "x-setup": false
+    },
+    {
+      "name": "[DEMO] Prieglaudos keitimas",
       "request": {
         "method": "PATCH",
         "header": [
@@ -268,11 +623,20 @@
       },
       "event": [
         {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 200);"
+            ]
+          }
+        },
+        {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(200));"
             ]
           }
         }
@@ -280,7 +644,10 @@
       "x-verification": {
         "status": 200,
         "capture": {}
-      }
+      },
+      "x-demo": true,
+      "x-demo-core": true,
+      "x-setup": false
     },
     {
       "name": "Tuščias prieglaudos gyvūnų sąrašas",
@@ -291,11 +658,21 @@
       },
       "event": [
         {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 200);"
+            ]
+          }
+        },
+        {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Tuščias naujos prieglaudos sąrašas\", () => pm.expect(pm.response.json().totalCount).to.equal(0));"
             ]
           }
         }
@@ -303,7 +680,10 @@
       "x-verification": {
         "status": 200,
         "capture": {}
-      }
+      },
+      "x-demo": false,
+      "x-demo-core": false,
+      "x-setup": false
     },
     {
       "name": "Neteisingas puslapis",
@@ -314,11 +694,20 @@
       },
       "event": [
         {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 400);"
+            ]
+          }
+        },
+        {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(400));"
             ]
           }
         }
@@ -326,10 +715,13 @@
       "x-verification": {
         "status": 400,
         "capture": {}
-      }
+      },
+      "x-demo": false,
+      "x-demo-core": false,
+      "x-setup": false
     },
     {
-      "name": "Gyvūnų filtrai ir puslapis",
+      "name": "[DEMO] Gyvūnų filtrai ir puslapis",
       "request": {
         "method": "GET",
         "header": [],
@@ -337,34 +729,21 @@
       },
       "event": [
         {
-          "listen": "test",
+          "listen": "prerequest",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+              "pm.variables.set(\"expectedStatus\", 200);"
             ]
           }
-        }
-      ],
-      "x-verification": {
-        "status": 200,
-        "capture": {}
-      }
-    },
-    {
-      "name": "Sudėtinis gyvūno atsakymas",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": "{{baseUrl}}/api/animals/1"
-      },
-      "event": [
+        },
         {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Prasmingas netuščias filtruotas sąrašas\", () => pm.expect(pm.response.json().items.length).to.be.above(0));"
             ]
           }
         }
@@ -372,7 +751,10 @@
       "x-verification": {
         "status": 200,
         "capture": {}
-      }
+      },
+      "x-demo": true,
+      "x-demo-core": true,
+      "x-setup": false
     },
     {
       "name": "Prieglaudos gyvūnų sąrašas",
@@ -383,11 +765,20 @@
       },
       "event": [
         {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 200);"
+            ]
+          }
+        },
+        {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(200));"
             ]
           }
         }
@@ -395,10 +786,13 @@
       "x-verification": {
         "status": 200,
         "capture": {}
-      }
+      },
+      "x-demo": false,
+      "x-demo-core": false,
+      "x-setup": false
     },
     {
-      "name": "Gyvūno kūrimas",
+      "name": "[DEMO] Gyvūno kūrimas",
       "request": {
         "method": "POST",
         "header": [
@@ -424,12 +818,21 @@
       },
       "event": [
         {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 201);"
+            ]
+          }
+        },
+        {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
-              "if (pm.response.code === 201) pm.collectionVariables.set(\"animalId\", pm.response.json()[\"id\"]);"
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(201));",
+              "if (pm.response.code === 201) pm.variables.set(\"animalId\", pm.response.json()[\"id\"]);"
             ]
           }
         }
@@ -439,10 +842,48 @@
         "capture": {
           "animalId": "id"
         }
-      }
+      },
+      "x-demo": true,
+      "x-demo-core": true,
+      "x-setup": false
     },
     {
-      "name": "Gyvūno keitimas",
+      "name": "[DEMO] Sudėtinis gyvūno atsakymas",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/animals/{{animalId}}"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 200);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ],
+      "x-verification": {
+        "status": 200,
+        "capture": {}
+      },
+      "x-demo": true,
+      "x-demo-core": true,
+      "x-setup": false
+    },
+    {
+      "name": "[DEMO] Gyvūno keitimas",
       "request": {
         "method": "PATCH",
         "header": [
@@ -468,11 +909,21 @@
       },
       "event": [
         {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 200);"
+            ]
+          }
+        },
+        {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(200));",
+              "pm.test(\"PATCH išsaugo nepateiktus laukus\", () => { const x=pm.response.json(); pm.expect(x.species).to.equal(\"dog\"); pm.expect(x.birthDate).to.equal(null); pm.expect(x.shelterId).to.equal(Number(pm.variables.get(\"shelterId\"))); });"
             ]
           }
         }
@@ -480,7 +931,10 @@
       "x-verification": {
         "status": 200,
         "capture": {}
-      }
+      },
+      "x-demo": true,
+      "x-demo-core": true,
+      "x-setup": false
     },
     {
       "name": "Prieglaudos ryšių konfliktas",
@@ -496,11 +950,20 @@
       },
       "event": [
         {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 409);"
+            ]
+          }
+        },
+        {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));"
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(409));"
             ]
           }
         }
@@ -508,50 +971,13 @@
       "x-verification": {
         "status": 409,
         "capture": {}
-      }
-    },
-    {
-      "name": "Globėjo prisijungimas",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{baseUrl}}/api/auth/login",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"email\": \"caregiver1@example.test\",\n  \"password\": {{passwordJson}}\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        }
       },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-              "if (pm.response.code === 200) pm.collectionVariables.set(\"caregiverToken\", pm.response.json()[\"accessToken\"]);"
-            ]
-          }
-        }
-      ],
-      "x-verification": {
-        "status": 200,
-        "capture": {
-          "caregiverToken": "accessToken"
-        }
-      }
+      "x-demo": false,
+      "x-demo-core": false,
+      "x-setup": false
     },
     {
-      "name": "Globėjo paraiškų sąrašas",
+      "name": "[DEMO] Globėjo paraiškų sąrašas",
       "request": {
         "method": "GET",
         "header": [
@@ -564,39 +990,22 @@
       },
       "event": [
         {
-          "listen": "test",
+          "listen": "prerequest",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+              "pm.variables.set(\"expectedStatus\", 200);"
             ]
           }
-        }
-      ],
-      "x-verification": {
-        "status": 200,
-        "capture": {}
-      }
-    },
-    {
-      "name": "Savos paraiškos detalės",
-      "request": {
-        "method": "GET",
-        "header": [
-          {
-            "key": "Authorization",
-            "value": "Bearer {{caregiverToken}}"
-          }
-        ],
-        "url": "{{baseUrl}}/api/foster-applications/1"
-      },
-      "event": [
+        },
         {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Prasmingas netuščias filtruotas sąrašas\", () => pm.expect(pm.response.json().items.length).to.be.above(0));",
+              "pm.test(\"Tik savo paraiškos\", () => pm.response.json().items.forEach(x => pm.expect(x.applicantId).to.equal(4)));"
             ]
           }
         }
@@ -604,10 +1013,13 @@
       "x-verification": {
         "status": 200,
         "capture": {}
-      }
+      },
+      "x-demo": true,
+      "x-demo-core": true,
+      "x-setup": false
     },
     {
-      "name": "Paraiškos kūrimas",
+      "name": "[DEMO] Paraiškos kūrimas",
       "request": {
         "method": "POST",
         "header": [
@@ -623,7 +1035,7 @@
         "url": "{{baseUrl}}/api/foster-applications",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"animalId\": {{animalId}},\n  \"startDate\": \"2026-11-10\",\n  \"endDate\": \"2026-11-24\",\n  \"phone\": \"+37060012345\",\n  \"conditions\": \"Atskiras kambarys ir kasdienė priežiūra.\"\n}",
+          "raw": "{\n  \"animalId\": {{animalId}},\n  \"startDate\": \"2027-01-10\",\n  \"endDate\": \"2027-01-24\",\n  \"phone\": \"+37060012345\",\n  \"conditions\": \"Atskiras kambarys ir kasdienė priežiūra.\"\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -633,12 +1045,21 @@
       },
       "event": [
         {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 201);"
+            ]
+          }
+        },
+        {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
-              "if (pm.response.code === 201) pm.collectionVariables.set(\"applicationId\", pm.response.json()[\"id\"]);"
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(201));",
+              "if (pm.response.code === 201) pm.variables.set(\"applicationId\", pm.response.json()[\"id\"]);"
             ]
           }
         }
@@ -648,10 +1069,53 @@
         "capture": {
           "applicationId": "id"
         }
-      }
+      },
+      "x-demo": true,
+      "x-demo-core": true,
+      "x-setup": false
     },
     {
-      "name": "Paraiškos keitimas",
+      "name": "[DEMO] Savos paraiškos detalės",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{caregiverToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/foster-applications/{{applicationId}}"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 200);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ],
+      "x-verification": {
+        "status": 200,
+        "capture": {}
+      },
+      "x-demo": true,
+      "x-demo-core": true,
+      "x-setup": false
+    },
+    {
+      "name": "[DEMO] Paraiškos keitimas",
       "request": {
         "method": "PATCH",
         "header": [
@@ -677,11 +1141,21 @@
       },
       "event": [
         {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 200);"
+            ]
+          }
+        },
+        {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(200));",
+              "pm.test(\"PATCH išsaugo datas ir savininką\", () => {const x=pm.response.json();pm.expect(x.startDate).to.equal(\"2027-01-10\");pm.expect(x.applicantId).to.equal(4);pm.expect(x.status).to.equal(\"pending\");});"
             ]
           }
         }
@@ -689,7 +1163,10 @@
       "x-verification": {
         "status": 200,
         "capture": {}
-      }
+      },
+      "x-demo": true,
+      "x-demo-core": true,
+      "x-setup": false
     },
     {
       "name": "Hierarchinis paraiškų sąrašas",
@@ -705,11 +1182,21 @@
       },
       "event": [
         {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 200);"
+            ]
+          }
+        },
+        {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Sukurta paraiška yra hierarchijoje\", () => pm.expect(pm.response.json().items.map(x=>x.id)).to.include(Number(pm.variables.get(\"applicationId\"))));"
             ]
           }
         }
@@ -717,7 +1204,10 @@
       "x-verification": {
         "status": 200,
         "capture": {}
-      }
+      },
+      "x-demo": false,
+      "x-demo-core": false,
+      "x-setup": false
     },
     {
       "name": "Visų trijų objektų hierarchinė detalė",
@@ -733,11 +1223,20 @@
       },
       "event": [
         {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 200);"
+            ]
+          }
+        },
+        {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(200));"
             ]
           }
         }
@@ -745,7 +1244,10 @@
       "x-verification": {
         "status": 200,
         "capture": {}
-      }
+      },
+      "x-demo": false,
+      "x-demo-core": false,
+      "x-setup": false
     },
     {
       "name": "Nesusiję hierarchijos ID",
@@ -761,11 +1263,20 @@
       },
       "event": [
         {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 404);"
+            ]
+          }
+        },
+        {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(404));"
             ]
           }
         }
@@ -773,7 +1284,10 @@
       "x-verification": {
         "status": 404,
         "capture": {}
-      }
+      },
+      "x-demo": false,
+      "x-demo-core": false,
+      "x-setup": false
     },
     {
       "name": "Neleistinas savininko laukas",
@@ -792,7 +1306,7 @@
         "url": "{{baseUrl}}/api/foster-applications",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"animalId\": {{animalId}},\n  \"startDate\": \"2026-11-10\",\n  \"endDate\": \"2026-11-24\",\n  \"phone\": \"+37060012345\",\n  \"conditions\": \"Atskiras kambarys ir kasdienė priežiūra.\",\n  \"applicantId\": 5\n}",
+          "raw": "{\n  \"animalId\": {{animalId}},\n  \"startDate\": \"2027-01-10\",\n  \"endDate\": \"2027-01-24\",\n  \"phone\": \"+37060012345\",\n  \"conditions\": \"Atskiras kambarys ir kasdienė priežiūra.\",\n  \"applicantId\": 5\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -802,11 +1316,20 @@
       },
       "event": [
         {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 400);"
+            ]
+          }
+        },
+        {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(400));"
             ]
           }
         }
@@ -814,10 +1337,13 @@
       "x-verification": {
         "status": 400,
         "capture": {}
-      }
+      },
+      "x-demo": false,
+      "x-demo-core": false,
+      "x-setup": false
     },
     {
-      "name": "Neteisingos globos datos",
+      "name": "[DEMO] Neteisingos globos datos",
       "request": {
         "method": "POST",
         "header": [
@@ -833,7 +1359,7 @@
         "url": "{{baseUrl}}/api/foster-applications",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"animalId\": {{animalId}},\n  \"startDate\": \"2026-11-10\",\n  \"endDate\": \"2026-11-10\",\n  \"phone\": \"+37060012345\",\n  \"conditions\": \"Atskiras kambarys ir kasdienė priežiūra.\"\n}",
+          "raw": "{\n  \"animalId\": {{animalId}},\n  \"startDate\": \"2027-01-10\",\n  \"endDate\": \"2027-01-10\",\n  \"phone\": \"+37060012345\",\n  \"conditions\": \"Atskiras kambarys ir kasdienė priežiūra.\"\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -843,11 +1369,20 @@
       },
       "event": [
         {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 400);"
+            ]
+          }
+        },
+        {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(400));"
             ]
           }
         }
@@ -855,47 +1390,10 @@
       "x-verification": {
         "status": 400,
         "capture": {}
-      }
-    },
-    {
-      "name": "Darbuotojo prisijungimas",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{baseUrl}}/api/auth/login",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"email\": \"kaunas@example.test\",\n  \"password\": {{passwordJson}}\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        }
       },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-              "if (pm.response.code === 200) pm.collectionVariables.set(\"staffToken\", pm.response.json()[\"accessToken\"]);"
-            ]
-          }
-        }
-      ],
-      "x-verification": {
-        "status": 200,
-        "capture": {
-          "staffToken": "accessToken"
-        }
-      }
+      "x-demo": true,
+      "x-demo-core": false,
+      "x-setup": false
     },
     {
       "name": "Svetimos prieglaudos ribos",
@@ -924,11 +1422,20 @@
       },
       "event": [
         {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 403);"
+            ]
+          }
+        },
+        {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(403));"
             ]
           }
         }
@@ -936,7 +1443,422 @@
       "x-verification": {
         "status": 403,
         "capture": {}
-      }
+      },
+      "x-demo": false,
+      "x-demo-core": false,
+      "x-setup": false
+    },
+    {
+      "name": "Kitos paraiškos egzistavimas",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/foster-applications/1"
+      },
+      "x-verification": {
+        "status": 200,
+        "capture": {}
+      },
+      "x-demo": false,
+      "x-demo-core": false,
+      "x-setup": false,
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 200);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Kito gyvūno paraiška hierarchijoje",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/shelters/{{shelterId}}/animals/{{animalId}}/foster-applications/1"
+      },
+      "x-verification": {
+        "status": 404,
+        "capture": {}
+      },
+      "x-demo": false,
+      "x-demo-core": false,
+      "x-setup": false,
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 404);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(404));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Svetimos paraiškos skaitymas",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{otherCaregiverToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/foster-applications/{{applicationId}}"
+      },
+      "x-verification": {
+        "status": 403,
+        "capture": {}
+      },
+      "x-demo": false,
+      "x-demo-core": false,
+      "x-setup": false,
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 403);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(403));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Svetimos paraiškos keitimas",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{otherCaregiverToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/foster-applications/{{applicationId}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"conditions\":\"Svetimas bandymas keisti sąlygas.\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "x-verification": {
+        "status": 403,
+        "capture": {}
+      },
+      "x-demo": false,
+      "x-demo-core": false,
+      "x-setup": false,
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 403);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(403));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Svetimos paraiškos šalinimas",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{otherCaregiverToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/foster-applications/{{applicationId}}"
+      },
+      "x-verification": {
+        "status": 403,
+        "capture": {}
+      },
+      "x-demo": false,
+      "x-demo-core": false,
+      "x-setup": false,
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 403);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(403));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Globėjui draudžiama kurti prieglaudą",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{caregiverToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/shelters",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Rinkinio prieglauda\",\n  \"description\": \"Laikinam HTTP scenarijui skirta prieglauda.\",\n  \"city\": \"Alytus\",\n  \"address\": \"Miško g. 5\",\n  \"email\": \"collection@example.test\",\n  \"phone\": \"+37060012345\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "x-verification": {
+        "status": 403,
+        "capture": {}
+      },
+      "x-demo": false,
+      "x-demo-core": false,
+      "x-setup": false,
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 403);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(403));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Gyvūno ryšių konfliktas",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/animals/{{animalId}}"
+      },
+      "x-verification": {
+        "status": 409,
+        "capture": {}
+      },
+      "x-demo": false,
+      "x-demo-core": false,
+      "x-setup": false,
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 409);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(409));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Nežinomas PATCH laukas",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/animals/{{animalId}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"shelterId\":1}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "x-verification": {
+        "status": 400,
+        "capture": {}
+      },
+      "x-demo": false,
+      "x-demo-core": false,
+      "x-setup": false,
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 400);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Palaikomas tik JSON kūnas",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "text/plain"
+          }
+        ],
+        "url": "{{baseUrl}}/api/shelters",
+        "body": {
+          "mode": "raw",
+          "raw": "tekstas",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "x-verification": {
+        "status": 415,
+        "capture": {}
+      },
+      "x-demo": false,
+      "x-demo-core": false,
+      "x-setup": false,
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 415);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(415));"
+            ]
+          }
+        }
+      ]
     },
     {
       "name": "Paraiškos patvirtinimas",
@@ -965,11 +1887,20 @@
       },
       "event": [
         {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 200);"
+            ]
+          }
+        },
+        {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(200));"
             ]
           }
         }
@@ -977,7 +1908,10 @@
       "x-verification": {
         "status": 200,
         "capture": {}
-      }
+      },
+      "x-demo": false,
+      "x-demo-core": false,
+      "x-setup": false
     },
     {
       "name": "Pakartotinio patvirtinimo konfliktas",
@@ -1006,11 +1940,20 @@
       },
       "event": [
         {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 409);"
+            ]
+          }
+        },
+        {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));"
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(409));"
             ]
           }
         }
@@ -1018,7 +1961,10 @@
       "x-verification": {
         "status": 409,
         "capture": {}
-      }
+      },
+      "x-demo": false,
+      "x-demo-core": false,
+      "x-setup": false
     },
     {
       "name": "Galiojančios globos šalinimo konfliktas",
@@ -1034,11 +1980,20 @@
       },
       "event": [
         {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 409);"
+            ]
+          }
+        },
+        {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));"
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(409));"
             ]
           }
         }
@@ -1046,7 +2001,10 @@
       "x-verification": {
         "status": 409,
         "capture": {}
-      }
+      },
+      "x-demo": false,
+      "x-demo-core": false,
+      "x-setup": false
     },
     {
       "name": "Sustabdytas naujų paraiškų priėmimas",
@@ -1065,7 +2023,7 @@
         "url": "{{baseUrl}}/api/foster-applications",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"animalId\": {{animalId}},\n  \"startDate\": \"2026-11-10\",\n  \"endDate\": \"2026-11-24\",\n  \"phone\": \"+37060012345\",\n  \"conditions\": \"Atskiras kambarys ir kasdienė priežiūra.\"\n}",
+          "raw": "{\n  \"animalId\": {{animalId}},\n  \"startDate\": \"2027-01-10\",\n  \"endDate\": \"2027-01-24\",\n  \"phone\": \"+37060012345\",\n  \"conditions\": \"Atskiras kambarys ir kasdienė priežiūra.\"\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -1075,11 +2033,20 @@
       },
       "event": [
         {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 409);"
+            ]
+          }
+        },
+        {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));"
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(409));"
             ]
           }
         }
@@ -1087,7 +2054,10 @@
       "x-verification": {
         "status": 409,
         "capture": {}
-      }
+      },
+      "x-demo": false,
+      "x-demo-core": false,
+      "x-setup": false
     },
     {
       "name": "Globos užbaigimas",
@@ -1116,11 +2086,20 @@
       },
       "event": [
         {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 200);"
+            ]
+          }
+        },
+        {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(200));"
             ]
           }
         }
@@ -1128,7 +2107,10 @@
       "x-verification": {
         "status": 200,
         "capture": {}
-      }
+      },
+      "x-demo": false,
+      "x-demo-core": false,
+      "x-setup": false
     },
     {
       "name": "Rankinis priėmimo atidarymas",
@@ -1157,11 +2139,20 @@
       },
       "event": [
         {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 200);"
+            ]
+          }
+        },
+        {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(200));"
             ]
           }
         }
@@ -1169,10 +2160,13 @@
       "x-verification": {
         "status": 200,
         "capture": {}
-      }
+      },
+      "x-demo": false,
+      "x-demo-core": false,
+      "x-setup": false
     },
     {
-      "name": "Paraiškos šalinimas",
+      "name": "[DEMO] Paraiškos šalinimas",
       "request": {
         "method": "DELETE",
         "header": [
@@ -1185,11 +2179,20 @@
       },
       "event": [
         {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 204);"
+            ]
+          }
+        },
+        {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(204));"
             ]
           }
         }
@@ -1197,10 +2200,13 @@
       "x-verification": {
         "status": 204,
         "capture": {}
-      }
+      },
+      "x-demo": true,
+      "x-demo-core": true,
+      "x-setup": false
     },
     {
-      "name": "Pašalinta paraiška nerandama",
+      "name": "[DEMO] Pašalinta paraiška nerandama",
       "request": {
         "method": "GET",
         "header": [
@@ -1213,11 +2219,20 @@
       },
       "event": [
         {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 404);"
+            ]
+          }
+        },
+        {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(404));"
             ]
           }
         }
@@ -1225,10 +2240,13 @@
       "x-verification": {
         "status": 404,
         "capture": {}
-      }
+      },
+      "x-demo": true,
+      "x-demo-core": false,
+      "x-setup": false
     },
     {
-      "name": "Gyvūno šalinimas",
+      "name": "[DEMO] Gyvūno šalinimas",
       "request": {
         "method": "DELETE",
         "header": [
@@ -1241,11 +2259,20 @@
       },
       "event": [
         {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 204);"
+            ]
+          }
+        },
+        {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(204));"
             ]
           }
         }
@@ -1253,10 +2280,13 @@
       "x-verification": {
         "status": 204,
         "capture": {}
-      }
+      },
+      "x-demo": true,
+      "x-demo-core": true,
+      "x-setup": false
     },
     {
-      "name": "Prieglaudos šalinimas",
+      "name": "[DEMO] Prieglaudos šalinimas",
       "request": {
         "method": "DELETE",
         "header": [
@@ -1269,11 +2299,22 @@
       },
       "event": [
         {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 204);"
+            ]
+          }
+        },
+        {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(204));",
+              "pm.variables.set(\"demoElapsedMs\", Date.now()-Number(pm.variables.get(\"demoStartedAt\")));",
+              "pm.test(\"DEMO trukmė be setup: \" + pm.variables.get(\"demoElapsedMs\") + \" ms\", () => pm.expect(Number(pm.variables.get(\"demoElapsedMs\"))).to.be.above(0));"
             ]
           }
         }
@@ -1281,7 +2322,10 @@
       "x-verification": {
         "status": 204,
         "capture": {}
-      }
+      },
+      "x-demo": true,
+      "x-demo-core": true,
+      "x-setup": false
     },
     {
       "name": "Paraiškoms reikalingas prisijungimas",
@@ -1292,11 +2336,20 @@
       },
       "event": [
         {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 401);"
+            ]
+          }
+        },
+        {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(401));"
             ]
           }
         }
@@ -1304,7 +2357,10 @@
       "x-verification": {
         "status": 401,
         "capture": {}
-      }
+      },
+      "x-demo": false,
+      "x-demo-core": false,
+      "x-setup": false
     },
     {
       "name": "Nežinoma paraiškos būsena",
@@ -1320,11 +2376,20 @@
       },
       "event": [
         {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"expectedStatus\", 400);"
+            ]
+          }
+        },
+        {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
+              "pm.test(\"Operacijos statusas\", () => pm.response.to.have.status(400));"
             ]
           }
         }
@@ -1332,7 +2397,10 @@
       "x-verification": {
         "status": 400,
         "capture": {}
-      }
+      },
+      "x-demo": false,
+      "x-demo-core": false,
+      "x-setup": false
     }
   ]
 }
