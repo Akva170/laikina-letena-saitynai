@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="1000" viewBox="0 0 390 1000" role="img" aria-labelledby="title desc"><title id="title">05 / Mobilus prisijungimas</title><desc id="desc">Vielinis maketas. Pavyzdiniai duomenys, ne veikianti programa. Planuojamas kelias /login.</desc><g font-family="Segoe UI, sans-serif">
+<rect x="0" y="0" width="390" height="1000" rx="0" fill="#f6f3eb" stroke="none"/>
+<rect x="0" y="0" width="390" height="38" rx="0" fill="#244e40" stroke="none"/>
+<text x="16" y="25" font-size="13" fill="white" font-weight="600">05 / Mobilus prisijungimas · MAKETAS</text>
+<rect x="0" y="38" width="390" height="75" rx="0" fill="#fffdf7" stroke="none"/>
+<g transform="translate(20 62) scale(0.85)" fill="#244e40"><ellipse cx="13" cy="20" rx="10" ry="8"/><ellipse cx="3" cy="9" rx="4" ry="5"/><ellipse cx="12" cy="4" rx="4" ry="5"/><ellipse cx="22" cy="8" rx="4" ry="5"/></g>
+<text x="58" y="84" font-size="22" fill="#213c35" font-weight="700">laikina letena</text>
+<g transform="translate(343 64)" fill="none" stroke="#244e40" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5h20M2 12h20M2 19h20"/></g>
+<text x="24" y="155" font-size="12" fill="#b44c32" font-weight="700">PASKYRA</text>
+<text x="24" y="199" font-size="33" fill="#213c35" font-weight="700">Prisijungti</text>
+<text x="24" y="236" font-size="16" fill="#62716a" font-weight="400">Tęskite globos paraiškos pildymą</text>
+<text x="24" y="262" font-size="16" fill="#62716a" font-weight="400">arba peržiūrėkite jos būseną.</text>
+<rect x="16" y="291" width="358" height="548" rx="13" fill="#fffdf7" stroke="#dedfd5"/>
+<text x="36" y="327" font-size="14" fill="#213c35" font-weight="600">El. paštas</text>
+<rect x="36" y="338" width="318" height="46" rx="8" fill="white" stroke="#dedfd5"/>
+<text x="49" y="366" font-size="16" fill="#62716a" font-weight="400">vardas@example.test</text>
+<text x="36" y="422" font-size="14" fill="#213c35" font-weight="600">Slaptažodis</text>
+<rect x="36" y="433" width="318" height="46" rx="8" fill="white" stroke="#dedfd5"/>
+<text x="49" y="461" font-size="16" fill="#62716a" font-weight="400">••••••••••••</text>
+<rect x="36" y="506" width="318" height="64" rx="8" fill="#e9eee2" stroke="none"/>
+<text x="49" y="531" font-size="14" fill="#244e40" font-weight="400">Įjungtas 2FA? Įveskite kodą iš</text>
+<text x="49" y="552" font-size="14" fill="#244e40" font-weight="400">autentifikavimo programėlės.</text>
+<text x="36" y="609" font-size="14" fill="#213c35" font-weight="600">Programėlės kodas</text>
+<rect x="36" y="620" width="318" height="46" rx="8" fill="white" stroke="#dedfd5"/>
+<text x="49" y="648" font-size="16" fill="#62716a" font-weight="400">000 000</text>
+<text x="36" y="698" font-size="15" fill="#244e40" font-weight="600">Naudoti atsarginį kodą</text>
+<rect x="36" y="730" width="318" height="46" rx="9" fill="#244e40" stroke="none"/>
+<text x="52" y="759" font-size="16" fill="white" font-weight="600">Prisijungti</text>
+<text x="36" y="810" font-size="15" fill="#244e40" font-weight="400">Neturite paskyros? Registruotis →</text>
+<rect x="0" y="886" width="390" height="114" rx="0" fill="#244e40" stroke="none"/>
+<text x="24" y="923" font-size="21" fill="white" font-weight="700">laikina letena</text>
+<text x="24" y="954" font-size="14" fill="#e0e6db" font-weight="400">Gyvūnai · Prieglaudos · Paskyra</text>
+<text x="24" y="980" font-size="12" fill="#e0e6db" font-weight="400">SAITYNAI · Mokomasis projektas</text>
+</g></svg>

@@ -1,5 +1,15 @@
 # Diegimas į Azure (Azure for Students)
 
+## Bendras frontend ir API talpinimas — 2026-12-18
+
+Į esamą `laikina-letena-api-svn45` App Service F1 įdiegti ir React failai, ir atnaujintas API. Sistema: `https://laikina-letena-api-svn45.azurewebsites.net/animals`; Swagger lieka `/swagger`. DB ir jos paslaptys / raktai / ugniasienė nekeisti, migracijų nebuvo. Nauji mokami ištekliai nekurti.
+
+Azure Static Web Apps nepanaudota: reali prenumeratos `Allowed resource deployment regions` politika leidžia `spaincentral`, `austriaeast`, `belgiumcentral`, `germanywestcentral`, `denmarkeast`, o `Microsoft.Web/staticSites` tuo metu grąžino tik Central US, East US 2, West US 2, West Europe ir East Asia. Politika `deny` neturi Static Web Apps išimties. Vartotoja patvirtino bendrą talpinimą esamame ištekliuje; politika neapeita ir nekeista.
+
+Paketo parengimas ir pakartotinis diegimas: [frontend.md](frontend.md). Atnaujintas workflow `lab3` šaltinyje apima React build ir bendrą artefaktą; GitHub eiga bus naudojama tik išsaugojus šiuos pakeitimus GitHub. Šis pirmas bendras diegimas atliktas tiesiogiai `az webapp deploy`, ne teigiant, kad neįrašytas workflow jau vykdėsi.
+
+Toliau išsaugotas ankstesnio backend / DB diegimo aprašas. Jo serverių, duomenų ir paslapčių parengimo komandų pakartotinai vykdyti nereikia.
+
 Atnaujinta 2026-12-18. API ir duomenų bazė talpinami Microsoft Azure, prenumerata **Azure for Students**, regionas **Denmark East** (`denmarkeast`). Prenumeratos politika leidžia tik `spaincentral`, `austriaeast`, `belgiumcentral`, `germanywestcentral`, `denmarkeast`; Germany West Central PostgreSQL serverių kūrimą blokuoja („Provisioning is restricted in this region“), todėl pasirinktas geografiškai artimiausias likęs regionas. Resource group metaduomenys liko `germanywestcentral` – tai įtakos ištekliams neturi.
 
 ## Ištekliai
@@ -53,6 +63,16 @@ dotnet tool run dotnet-ef migrations script <PaskutinėPritaikyta> <Nauja> --ide
 ## Pakartotinis išteklių diegimas
 
 `scripts/azure/Deploy-Azure.ps1 -Location denmarkeast -Suffix svn45 -PostgresVersion 18 -AppSku F1` – idempotentiškas: esamus išteklius palieka, paslaptis ima iš `.local\azure.secrets.xml`, duomenų nekopijuoja, jei Azure DB jau turi `lab1` schemą.
+
+## Patikra
+
+Rezultatai – [docs/verification/lab2.md](../verification/lab2.md#azure-diegimas-2026-12-18): DB kopija sutampa su vietine, viešas API ir Swagger veikia, `http://` nukreipiamas į `https://`, 25/25 autentifikavimo ir 2FA scenarijų, 2FA veikia ir po programos perkrovimo.
+
+Greita būsenos patikra:
+
+```powershell
+Invoke-WebRequest https://laikina-letena-api-svn45.azurewebsites.net/health/ready -UseBasicParsing
+```
 
 ## Kaina
 

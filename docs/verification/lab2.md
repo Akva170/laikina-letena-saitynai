@@ -1,6 +1,6 @@
 # LAB 2 patikra
 
-Atnaujinta 2026-12-17. **Parengta rankinei patikrai.** Šaka `lab2` sukurta iš vietinio L1 commit `361f455`; pakeitimai dar neišsaugoti commit. Toliau nurodyti rezultatai yra techninio vykdymo rezultatai, ne dėstytojo įvertinimas. Vartotojos rankinis priėmimas ir tikras Postman JavaScript vykdymas dar laukia pagal [detalią instrukciją](C:/AI-Workspace/Outputs/laikina-letena/L2_Patikra_ir_ekranvaizdziu_instrukcija.md).
+Atnaujinta 2026-12-18. **Parengta rankinei patikrai.** Šaka `lab2` sukurta iš vietinio L1 commit `361f455`; L2, 2FA ir Azure darbas išsaugotas commit `515199f` ir išsiųstas į `origin/lab2`; API veikia Azure. Toliau nurodyti rezultatai yra techninio vykdymo rezultatai, ne dėstytojo įvertinimas. Vartotojos rankinis priėmimas ir tikras Postman JavaScript vykdymas dar laukia pagal [detalią instrukciją](C:/AI-Workspace/Outputs/laikina-letena/L2_Patikra_ir_ekranvaizdziu_instrukcija.md).
 
 Šaltinis: Kriterijai (1).pdf 4–5 psl.; eilutės sekamos Obsidian 01-REQUIREMENTS. Sutartis: [auth-contract.md](../contracts/auth-contract.md).
 
@@ -50,9 +50,33 @@ Atnaujinta 2026-12-17. **Parengta rankinei patikrai.** Šaka `lab2` sukurta iš 
 
 Darbinėje DB liko dvi patikros paskyros: `l2-2fa-1797545171@example.test` (2FA neįjungtas – pirmas paleidimas sustojo dėl patikros skripto TOTP klaidos, ne API) ir `l2-2fa-1797545194@example.test` (2FA įjungtas). Slaptažodžiai atsitiktiniai ir niekur neišsaugoti.
 
+## Azure diegimas, 2026-12-18
+
+Aplinka ir konfigūracija – [docs/deployment/azure.md](../deployment/azure.md). Kodas į Azure įkeltas GitHub Actions eiga (`lab2` šaka, commit `515199f`).
+
+| Patikra | Rezultatas |
+|---|---|
+| Azure DB kopija | Visos `lab1` lentelės (6 / 11 / 6 / 9 / 25 / 30 / 20) ir 3 migracijos sutampa su vietine DB; 0 našlaičių įrašų |
+| Programos DB rolė | Skaito duomenis; `CREATE TABLE` atmetamas („permission denied“) |
+| Paslaptys | Diegimo žurnale 0 sugeneruotų slaptų reikšmių; repozitorijoje 0 žinomų slaptų reikšmių |
+| Viešas API | `/health`, `/health/ready`, `/swagger`, `/openapi/v1.json` (22 keliai, pirmas serveris – viešas adresas), L1 `GET /api/shelters` – 200 |
+| HTTP | `http://` → 301 į `https://` |
+| Tikras HTTP 2FA / auth | 25/25 tų pačių scenarijų kaip vietoje, 0 × 5xx |
+| Perkrovimas | Po `az webapp restart`: senas access tokenas galioja (200), login su TOTP kodu – 200 (Data Protection raktai išlieka) |
+
+Azure DB liko patikros paskyros `l2-2fa-1797548228@example.test` ir `l2-restart-1797548280@example.test` (atsitiktiniai slaptažodžiai, niekur neišsaugoti).
+
 ## Liekantys punktai
 
 - Vartotojos rankinė Swagger / Postman patikra ir ekranvaizdžiai.
 - Tikras Postman Runner 92 užklausų vykdymas (JS assertions, įskaitant `crypto-js` TOTP) – rezultatas dar neužfiksuotas.
 - Rankinė 2FA patikra su tikra autentifikavimo programėle.
-- Git išsaugojimas – tik atskiru leidimu.
+- Rankinė patikra viešame Azure Swagger (`https://laikina-letena-api-svn45.azurewebsites.net/swagger`).
+
+## L3 pradžioje uždaryta login / 2FA peržiūros spraga, 2026-12-18
+
+Vietinėje `lab3` šakoje pataisytas `AuthService.LoginAsync`: po teisingo slaptažodžio kiekvieną kartą transakcijoje užrakinamas ir perskaitomas Actor, tikrinama aktuali 2FA būsena ir naudojama aktuali rolė; užraktas laikomas iki sesijos sukūrimo. `LoginConcurrencyTests` valdo tikrų PostgreSQL komandų barjerus, o laukimą patvirtina `pg_blocking_pids`, ne atsitiktinis užklausų laikas.
+
+Prieš pataisą 3/3 nauji testai nepraėjo: enable po login lookup paliko sesiją be faktoriaus, enable nelaukė login sesijos sukūrimo, JWT gavo seną rolę. Po pataisos 3/3 praėjo; bazinė eiga 77/77, su regresijomis 80/80, su L3 CORS 88/88. TRX yra `C:/AI-Workspace/Outputs/laikina-letena/lab3-2026-12-18/`: `baseline.trx`, `race-before.trx`, `race-after.trx`, `backend-after-fix.trx`, `backend-with-cors.trx`.
+
+Pataisa vietinė, commit / push / diegimas neatlikti. Ši regresija ir React patikra nepakeičia aukščiau nurodyto vartotojos Swagger / Postman Runner / autentifikavimo programėlės priėmimo.

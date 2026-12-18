@@ -1,5 +1,7 @@
 # LAB 2 autentifikavimo ir autorizacijos sutartis
 
+**L3 vietinis pataisymas, 2026-12-18:** po teisingo slaptažodžio patikros kiekvienas login transakcijoje užrakina ir iš naujo perskaito Actor, net jei ankstesnė 2FA būsena buvo false. Užraktas laikomas iki naujos sesijos įrašymo / commit; 2FA ir JWT rolė imami iš šio perskaitymo. Jei enable pirmas – login be faktoriaus nekuria sesijos; jei login pirmas – enable atšaukia tą naują sesiją. Trys valdomos tikros PostgreSQL regresijos tai patvirtina; neteisingo slaptažodžio vienodas 401 ir 2FA kodų apsaugos išlieka. Pataisa dar neįdiegta viešajame API. Kliento atminties / refresh politika: [frontend/README.md](../../frontend/README.md).
+
 Versija: 2026-12-18 (papildyta 2FA). Sprendimai suderinti prieš realizaciją; vykdomas šaltinis – `Controllers/AuthController.cs`, `Controllers/UsersController.cs`, `Services/AuthService.cs`, `Services/TokenService.cs`, `Services/TwoFactorService.cs`, `Services/Totp.cs`, `Services/UserService.cs` ir `Infrastructure/AuthOpenApiTransformer.cs`. Eksportai: [api-spec.yaml](../../api-spec.yaml), [JSON](../openapi/lab1.openapi.json).
 
 ## Žetonai

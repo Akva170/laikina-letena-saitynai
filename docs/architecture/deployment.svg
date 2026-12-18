@@ -1,45 +1,42 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="650" viewBox="0 0 960 650">
 <rect width="960" height="650" fill="white"/>
 <rect x="340" y="45" width="600" height="535" fill="#f3f6fa" stroke="#35536b" stroke-width="1.5"/>
-<text x="640.0" y="68" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">«node»</text>
-<text x="640.0" y="90" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">Planuojama debesijos aplinka</text>
-<text x="640.0" y="112" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">Tiekėjas ir domenai nepasirinkti</text>
-<rect x="20" y="110" width="270" height="230" fill="#e9f4f1" stroke="#35536b" stroke-width="1.5"/>
-<text x="155.0" y="133" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">«device»</text>
-<text x="155.0" y="155" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">Naudotojo įrenginys</text>
-<rect x="40" y="180" width="230" height="140" fill="#ffffff" stroke="#35536b" stroke-width="1.5"/>
-<text x="155.0" y="203" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">«executionEnvironment»</text>
-<text x="155.0" y="225" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">Interneto naršyklė</text>
-<rect x="60" y="250" width="190" height="50" fill="#ffffff" stroke="#35536b" stroke-width="1.5"/>
-<text x="155.0" y="273" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">«artifact»</text>
-<text x="155.0" y="295" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">React klientas (JS / CSS)</text>
-<rect x="370" y="130" width="250" height="130" fill="#ffffff" stroke="#35536b" stroke-width="1.5"/>
-<text x="495.0" y="153" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">«executionEnvironment»</text>
-<text x="495.0" y="175" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">Statinio turinio serveris</text>
-<text x="495.0" y="197" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">LAB 3, planuojamas</text>
-<rect x="390" y="205" width="210" height="40" fill="#ffffff" stroke="#35536b" stroke-width="1.5"/>
-<text x="495.0" y="228" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">«artifact» React failai</text>
-<rect x="370" y="355" width="230" height="175" fill="#ffffff" stroke="#35536b" stroke-width="1.5"/>
-<text x="485.0" y="378" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">«executionEnvironment»</text>
-<text x="485.0" y="400" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">ASP.NET Core runtime</text>
-<text x="485.0" y="422" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">Nuo LAB 2, planuojamas</text>
-<rect x="390" y="450" width="190" height="55" fill="#ffffff" stroke="#35536b" stroke-width="1.5"/>
-<text x="485.0" y="473" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">«artifact»</text>
-<text x="485.0" y="495" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">Laikina letena API</text>
+<text x="640" y="68" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">«node»</text>
+<text x="640" y="90" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">Microsoft Azure (Azure for Students)</text>
+<text x="640" y="112" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">Regionas Denmark East</text>
+<rect x="20" y="170" width="270" height="240" fill="#e9f4f1" stroke="#35536b" stroke-width="1.5"/>
+<text x="155" y="193" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">«device»</text>
+<text x="155" y="215" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">Naudotojo įrenginys</text>
+<rect x="40" y="235" width="230" height="150" fill="#ffffff" stroke="#35536b" stroke-width="1.5"/>
+<text x="155" y="258" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">«executionEnvironment»</text>
+<text x="155" y="280" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">Interneto naršyklė</text>
+<rect x="60" y="320" width="190" height="50" fill="#ffffff" stroke="#35536b" stroke-width="1.5"/>
+<text x="155" y="343" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">«artifact»</text>
+<text x="155" y="365" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">Vykdomas React klientas</text>
+<rect x="370" y="140" width="270" height="400" fill="#ffffff" stroke="#35536b" stroke-width="1.5"/>
+<text x="505" y="163" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">«executionEnvironment»</text>
+<text x="505" y="185" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">Azure App Service (Linux, F1)</text>
+<text x="505" y="207" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">Vienas viešas HTTPS adresas</text>
+<rect x="390" y="245" width="230" height="275" fill="#ffffff" stroke="#35536b" stroke-width="1.5"/>
+<text x="505" y="268" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">«executionEnvironment»</text>
+<text x="505" y="290" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">ASP.NET Core 10</text>
+<rect x="410" y="320" width="190" height="65" fill="#ffffff" stroke="#35536b" stroke-width="1.5"/>
+<text x="505" y="343" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">«artifact»</text>
+<text x="505" y="365" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">React: JS / CSS / šriftai</text>
+<rect x="410" y="420" width="190" height="65" fill="#ffffff" stroke="#35536b" stroke-width="1.5"/>
+<text x="505" y="443" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">«artifact»</text>
+<text x="505" y="465" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">Laikina letena REST API</text>
 <rect x="710" y="355" width="210" height="175" fill="#ffffff" stroke="#35536b" stroke-width="1.5"/>
-<text x="815.0" y="378" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">«executionEnvironment»</text>
-<text x="815.0" y="400" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">PostgreSQL serveris</text>
-<text x="815.0" y="422" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">Nuo LAB 2, planuojamas</text>
+<text x="815" y="378" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">«executionEnvironment»</text>
+<text x="815" y="400" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">PostgreSQL 18 (Flexible)</text>
+<text x="815" y="422" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">B1ms, veikia nuo LAB 2</text>
 <rect x="725" y="450" width="180" height="55" fill="#ffffff" stroke="#35536b" stroke-width="1.5"/>
-<text x="815.0" y="473" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">«artifact»</text>
-<text x="815.0" y="495" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">laikina_letena schema</text>
-<polyline points="290,145 370,145" fill="none" stroke="#35536b" stroke-width="1.8"/>
-<polyline points="290,300 320,300 320,415 370,415" fill="none" stroke="#35536b" stroke-width="1.8"/>
-<polyline points="600,415 710,415" fill="none" stroke="#35536b" stroke-width="1.8"/>
-<text x="20" y="30" font-family="Arial, sans-serif" font-size="20" fill="#173449" text-anchor="start">Laikina letena | Numatoma UML deployment diagrama</text>
-<text x="20" y="610" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="start">Ryšiai - UML communication paths. API vienintelė pasiekia DB; DB prievadas neviešinamas.</text>
-<text x="20" y="635" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="start">Visi debesijos elementai planuojami. LAB 1 vykdomas vietoje; veikimas čia nepatvirtinamas.</text>
-<text x="328" y="115" font-family="Arial, sans-serif" font-size="13" fill="#173449" text-anchor="start">HTTPS: kliento failai</text>
-<text x="240" y="390" font-family="Arial, sans-serif" font-size="13" fill="#173449" text-anchor="start">HTTPS / JSON API</text>
-<text x="612" y="400" font-family="Arial, sans-serif" font-size="13" fill="#173449" text-anchor="start">PostgreSQL</text>
+<text x="815" y="473" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">«artifact»</text>
+<text x="815" y="495" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="middle">laikina_letena / lab1</text>
+<text x="20" y="33" font-family="Arial, sans-serif" font-size="20" fill="#173449" text-anchor="start">Laikina letena | UML deployment diagrama</text>
+<text x="20" y="619" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="start">Tik API jungiasi prie PostgreSQL per TLS; naršyklė neturi DB prisijungimo duomenų.</text>
+<text x="20" y="644" font-family="Arial, sans-serif" font-size="14" fill="#173449" text-anchor="start">React ir API tame pačiame Azure App Service. Publikuota 2026-12-18.</text>
+<text x="295" y="290" font-family="Arial, sans-serif" font-size="13" fill="#173449" text-anchor="start">HTTPS</text>
+<text x="650" y="412" font-family="Arial, sans-serif" font-size="13" fill="#173449" text-anchor="start">TLS</text>
+<path d="M290 290 L370 290 M640 415 L710 415" fill="none" stroke="#35536b" stroke-width="1.5"/>
 </svg>

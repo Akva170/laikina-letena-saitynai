@@ -1,15 +1,31 @@
 # Laikina letena
 
+## Vieša sistema — 2026-12-18
+
+**[Atverti sistemą](https://laikina-letena-api-svn45.azurewebsites.net/animals)** · [Swagger](https://laikina-letena-api-svn45.azurewebsites.net/swagger) · [OpenAPI](https://laikina-letena-api-svn45.azurewebsites.net/openapi/v1.json).
+
+React ir ASP.NET Core API publikuoti viename esamame Azure App Service F1, PostgreSQL liko esamas. Nauji mokami ištekliai nekurti. Vartotoja patvirtino bendrą talpinimą, nes Azure for Students regionų politika neleidžia Static Web Apps regionų. Įdiegta ir L2 login / 2FA konkurencijos pataisa. [Trumpa kriterijų patikra ir likę vartotojos veiksmai](docs/verification/published.md) · [Pakartojamas publikavimas](docs/deployment/frontend.md).
+
+Nauja patikra: 88/88 backend, 9/9 kliento testų; lint, formatas ir build sėkmingi; 10 viešos naršyklės / HTTP patikrų, 0 netikėtų 5xx ir 0 JS klaidų. Tai nepakeičia vartotojos rolių / authenticator / Postman priėmimo. Galutinė akademinė ataskaita atidėta. Toliau datuoti įrašai išsaugo ankstesnę etapų eigą.
+
+## Dabartinis LAB 3 darbas, 2026-12-18
+
+Vietinė `lab3` šaka iš patikrinto `515199f`. Sutvarkyta L2 login / 2FA lenktyninė būsena, po penkių maketų vizualinės krypties patvirtinimo įgyvendintas React / TypeScript strict klientas: trijų objektų CRUD, filtrai, puslapiai, hierarchija, trys rolės, registracija / login / logout / refresh, naudotojų rolės ir TOTP / atsarginiai kodai. Žetonai tik atmintyje; reload reikalauja naujo login. Ankstesnės etapų būsenos žemiau yra istoriniai įrašai.
+
+[Kliento paleidimas ir struktūra](frontend/README.md) · [L3 kriterijų / tikrų įrodymų matrica](docs/verification/lab3.md) · [30 rankinės patikros ir ekranvaizdžių žingsnių](docs/verification/lab3-manual.md) · [Patvirtinti maketai](docs/wireframes/lab3/index.html).
+
+Šis skyrius aprašo ankstesnį vietinį L3 įgyvendinimą. Publikavimo rezultatas ir dabartinės priėmimo ribos pateikti šio README pradžioje; [diegimo instrukcija](docs/deployment/frontend.md).
+
 „Laikina letena“ - projektuojama gyvūnų katalogo ir laikinos globos paraiškų sistema SAITYNŲ moduliui. Jos uždavinys - susieti prieglaudų informaciją apie globos ieškančius gyvūnus su žmonių paraiškomis ir aiškia jų nagrinėjimo eiga. Globėjas randa gyvūną ir pateikia paraišką, prieglaudos darbuotojas ją nagrinėja, administratorius valdo prieglaudas ir darbuotojų priskyrimus.
 
 ## LAB 0 rezultatas
 
 - [Projekto aprašas](docs/lab0/project-description.md) ir [3 puslapių PDF](docs/lab0/project-description.pdf).
-- [Numatoma UML deployment diagrama](docs/architecture/deployment.svg) ir [redaguojamas diagrams.net modelis](docs/architecture/deployment.drawio).
+- [Atnaujinta tikro diegimo UML diagrama](docs/architecture/deployment.svg) ir [redaguojamas diagrams.net modelis](docs/architecture/deployment.drawio); pradinis L0 aprašas išsaugotas atskirai.
 - [L0-01 patikra ir likę punktai](docs/verification/lab0.md).
 - [Vietinės aplinkos faktai](docs/architecture/environment.md).
 
-![Numatomas diegimas](docs/architecture/deployment.svg)
+![Diegimas į Azure](docs/architecture/deployment.svg)
 
 Pagrindiniai objektai: `Shelter` → `Animal` → `FosterApplication`, ryšiai 1:N → 1:N. Naudotojas yra atskira tapatybės esybė. Tema ir objektai dar nesuderinti su dėstytoju (L0-02).
 

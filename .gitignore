@@ -14,3 +14,4 @@ appsettings.Local.json
 *.trx
 **/node_modules/
 **/coverage/
+frontend/dist/

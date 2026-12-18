@@ -1,0 +1,35 @@
+{
+  "status": "visual direction approved by user 2026-12-18",
+  "screens": [
+    {
+      "file": "01-animals.svg",
+      "title": "Gyvūnų katalogas",
+      "route": "/animals",
+      "purpose": "Vieša paieška, filtrai, gyvūnų kortelės ir puslapiai."
+    },
+    {
+      "file": "02-shelter.svg",
+      "title": "Prieglauda",
+      "route": "/shelters/:id",
+      "purpose": "Hierarchija ir darbuotojo / administratoriaus valdymas pagal serverio teises."
+    },
+    {
+      "file": "03-animal-application.svg",
+      "title": "Gyvūnas ir paraiška",
+      "route": "/animals/:id",
+      "purpose": "Globėjo kūrimo modalas, datos, telefonas ir globos sąlygos."
+    },
+    {
+      "file": "04-applications.svg",
+      "title": "Paraiškų valdymas",
+      "route": "/applications, /applications/:id",
+      "purpose": "Sąrašas, detalė, būsenos ir rolėms skirti veiksmai."
+    },
+    {
+      "file": "05-mobile-login.svg",
+      "title": "Mobilus prisijungimas",
+      "route": "/login",
+      "purpose": "Hamburger meniu ir neprivalomas 2FA / atsarginis kodas."
+    }
+  ]
+}
