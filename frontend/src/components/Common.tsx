@@ -69,33 +69,49 @@ export function Pagination({ data }: { data: Page<unknown> }) {
     );
 }
 export function AnimalImage({ animal }: { animal: Animal }) {
-    const [failed, setFailed] = useState(false);
+    const [failedSources, setFailedSources] = useState<string[]>([]);
     // The shipped synthetic URLs do not have assets. Never request known example hosts.
     const synthetic =
         !animal.photoUrl ||
         /(?:example\.(?:com|test)|example\.org)/i.test(animal.photoUrl) ||
         /^\/images\/animal-\d+\.jpg$/.test(animal.photoUrl);
-    const fallback = failed || synthetic;
-    const src = fallback
-        ? `/images/${animal.species === 'cat' ? 'cat' : animal.species === 'dog' ? 'dog' : 'animal'}.svg`
-        : animal.photoUrl!;
+    const species = ['cat', 'dog'].includes(animal.species)
+        ? animal.species
+        : 'animal';
+    const samplePhoto =
+        species === 'animal'
+            ? null
+            : `/images/${species}${(Math.floor((animal.id - 1) / 2) % 2) + 1}.jpg`;
+    const illustration = `/images/${species}.svg`;
+    const suppliedPhoto = synthetic ? null : animal.photoUrl;
+    const src =
+        [suppliedPhoto, samplePhoto, illustration].find(
+            (source) => source && !failedSources.includes(source),
+        ) || illustration;
+    const isIllustration = src === illustration;
     return (
         <figure className="animal-picture">
             <img
                 src={src}
-                onError={() => setFailed(true)}
+                onError={() =>
+                    setFailedSources((sources) =>
+                        sources.includes(src) ? sources : [...sources, src],
+                    )
+                }
                 alt={
-                    fallback
-                        ? `Vietinė iliustracija: ${animal.name}`
+                    isIllustration
+                        ? `Gyvūno iliustracija: ${animal.name}`
                         : animal.name
                 }
                 loading="lazy"
                 referrerPolicy="no-referrer"
             />
             <figcaption>
-                {fallback
+                {isIllustration
                     ? 'Gyvūno iliustracija'
-                    : 'Prieglaudos pateikta nuotrauka'}
+                    : src === suppliedPhoto
+                      ? 'Prieglaudos pateikta nuotrauka'
+                      : 'Pavyzdinė gyvūno nuotrauka'}
             </figcaption>
         </figure>
     );
