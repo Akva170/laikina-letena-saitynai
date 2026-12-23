@@ -7,6 +7,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace LaikinaLetena.Api.Controllers;
 
 [ApiController, Route("api/shelters")]
+// HTTP dalis: List ir Get skaito, Create sukuria, Patch redaguoja, Delete salina.
+// Duomenu ir teisiu taisykles yra ShelterService, o ne siame controller.
 public sealed class SheltersController(ShelterService shelters) : ControllerBase
 {
     [HttpGet]
@@ -20,6 +22,7 @@ public sealed class SheltersController(ShelterService shelters) : ControllerBase
     public async Task<IActionResult> Create(ShelterRequest request, CancellationToken ct)
     {
         var resource = await shelters.CreateAsync(request, ct);
+        // Sukurus grazinamas 201, naujas objektas ir jo adresas Location antrasteje.
         return Created($"/api/shelters/{resource.Id}", resource);
     }
 
@@ -31,6 +34,7 @@ public sealed class SheltersController(ShelterService shelters) : ControllerBase
     public async Task<IActionResult> Delete(long id, CancellationToken ct)
     {
         await shelters.DeleteAsync(id, ct);
+        // 204 reiskia sekminga salinima be atsakymo kuno.
         return NoContent();
     }
 }

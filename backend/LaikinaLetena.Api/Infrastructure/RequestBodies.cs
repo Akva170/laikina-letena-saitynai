@@ -33,6 +33,8 @@ public static class RequestBodies
 
     public static T Merge<T>(T current, JsonElement patch, params string[] allowed) where T : class
     {
+        // Dalinis PATCH: pakeiciami tik leistini pateikti laukai, kiti lieka tokie patys.
+        // Tai paprastas JSON objektas, ne JSON Patch operaciju masyvas.
         if (patch.ValueKind != JsonValueKind.Object || !patch.EnumerateObject().Any())
         {
             throw ApiException.Invalid("PATCH turi būti netuščias JSON objektas.");

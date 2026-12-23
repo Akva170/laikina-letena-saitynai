@@ -2,7 +2,7 @@
   "info": {
     "name": "Laikina letena — LAB 1–2",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "LAB 1–2: visi endpoint ir turinio / antraščių patikros. Visas rinkinys: 92 užklausos (50 L1 + 28 [L2] auth / rolių + 14 [2FA]). Trumpas L1 vykdymas: tik [SETUP] ir [DEMO] (5 pasiruošimo + 17 matuojamų: 15 CRUD/LIST ir 400/404). Nežymėti kitų užklausų trumpam vykdymui. Viena iteracija, delay 0. Tokenai ir ID tik pm.variables vykdymo atmintyje; pradiniai įrašai nekeičiami. [L2] dalis registruoja vieną naują caregiver paskyrą (l2-<laikas>@example.test, atsitiktinis nežinomas slaptažodis), laikinai priskiria ją pirmai prieglaudai ir grąžina caregiver rolę. [2FA] dalis tai pačiai paskyrai įjungia TOTP 2FA (kodai skaičiuojami crypto-js pagal gautą paslaptį), patikrina prisijungimą su kodu / atsarginiu kodu ir 2FA išjungia. Pilnas vykdymas apima būsenas ir užtrunka kitaip; jo trukmė nėra 17 užklausų demonstracijos trukmė."
+    "description": "REST API patikros: 92 užklausos CRUD, hierarchijai, prisijungimui, rolėms ir 2FA. Trumpai L1 demonstracijai pasirinkti tik [SETUP] ir [DEMO], pilnam tikrinimui – visas užklausas pradine tvarka. Rinkinys sukuria vieną naują testinę paskyrą; jos duomenys ir žetonai naudojami tik vykdymo metu."
   },
   "event": [
     {
@@ -20,6 +20,8 @@
       "script": {
         "type": "text/javascript",
         "exec": [
+          "const responseServerTime = Date.parse(pm.response.headers.get(\"Date\"));",
+          "if (Number.isFinite(responseServerTime)) { pm.variables.set(\"serverTimeMs\", responseServerTime); pm.variables.set(\"clientTimeMs\", Date.now()); }",
           "pm.test(\"HTTP \"+pm.variables.get(\"expectedStatus\"), () => pm.response.to.have.status(Number(pm.variables.get(\"expectedStatus\"))));",
           "pm.test(\"Nėra netikėto 5xx\", () => pm.expect(pm.response.code).to.be.below(500));",
           "const code = pm.response.code;",
@@ -259,6 +261,18 @@
     {
       "key": "recoveryCode2",
       "value": ""
+    },
+    {
+      "key": "serverTimeMs",
+      "value": ""
+    },
+    {
+      "key": "clientTimeMs",
+      "value": ""
+    },
+    {
+      "key": "totpEnabledStep",
+      "value": ""
     }
   ],
   "item": [
@@ -276,7 +290,8 @@
             "type": "text/javascript",
             "exec": [
               "pm.variables.set(\"expectedStatus\", 200);",
-              "[\"adminToken\", \"caregiverToken\", \"staffToken\", \"otherCaregiverToken\", \"shelterId\", \"animalId\", \"applicationId\", \"demoElapsedMs\", \"demoStartedAt\", \"registerEmail\", \"registerPasswordJson\", \"newUserId\", \"newAccessToken\", \"newRefreshToken\", \"rotatedAccessToken\", \"rotatedRefreshToken\", \"sessionAccessToken\", \"sessionRefreshToken\", \"adminUserId\", \"assignShelterId\", \"promoteAccessToken\", \"tfaAccessToken\", \"totpSecret\", \"totpCode\", \"recoveryCode1\", \"recoveryCode2\"].forEach(k => pm.variables.set(k, \"\"));"
+              "[\"adminToken\", \"caregiverToken\", \"staffToken\", \"otherCaregiverToken\", \"shelterId\", \"animalId\", \"applicationId\", \"demoElapsedMs\", \"demoStartedAt\", \"registerEmail\", \"registerPasswordJson\", \"newUserId\", \"newAccessToken\", \"newRefreshToken\", \"rotatedAccessToken\", \"rotatedRefreshToken\", \"sessionAccessToken\", \"sessionRefreshToken\", \"adminUserId\", \"assignShelterId\", \"promoteAccessToken\", \"tfaAccessToken\", \"totpSecret\", \"totpCode\", \"recoveryCode1\", \"recoveryCode2\"].forEach(k => pm.variables.set(k, \"\"));",
+              "[\"serverTimeMs\", \"clientTimeMs\", \"totpEnabledStep\"].forEach(k => pm.variables.set(k, \"\"));"
             ]
           }
         },
@@ -3939,11 +3954,13 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "const CryptoJS = require(\"crypto-js\");",
+              "const totpCrypto = require(\"crypto-js\");",
               "const decode = s => { const a = \"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567\"; let bits = 0, value = 0; const out = []; for (const ch of s) { value = ((value << 5) | a.indexOf(ch)) & 0xFFFF; bits += 5; if (bits >= 8) { out.push((value >>> (bits - 8)) & 255); bits -= 8; } } return out; };",
-              "const words = bytes => CryptoJS.lib.WordArray.create(bytes.reduce((w, b, i) => { w[i >>> 2] = (w[i >>> 2] || 0) | (b << (24 - (i % 4) * 8)); return w; }, []), bytes.length);",
-              "const totp = step => { const h = CryptoJS.HmacSHA1(CryptoJS.lib.WordArray.create([Math.floor(step / 4294967296), step >>> 0], 8), words(decode(pm.variables.get(\"totpSecret\")))); const b = h.words.flatMap(w => [w >>> 24, (w >>> 16) & 255, (w >>> 8) & 255, w & 255]); const o = b[19] & 15; return String((((b[o] & 127) << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) % 1000000).padStart(6, \"0\"); };",
-              "const step = Math.floor(Date.now() / 30000);",
+              "const words = bytes => totpCrypto.lib.WordArray.create(bytes.reduce((w, b, i) => { w[i >>> 2] = (w[i >>> 2] || 0) | (b << (24 - (i % 4) * 8)); return w; }, []), bytes.length);",
+              "const totp = step => { const h = totpCrypto.HmacSHA1(totpCrypto.lib.WordArray.create([Math.floor(step / 4294967296), step >>> 0], 8), words(decode(pm.variables.get(\"totpSecret\")))); const b = h.words.flatMap(w => [w >>> 24, (w >>> 16) & 255, (w >>> 8) & 255, w & 255]); const o = b[19] & 15; return String((((b[o] & 127) << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) % 1000000).padStart(6, \"0\"); };",
+              "const serverTime = Number(pm.variables.get(\"serverTimeMs\")), clientTime = Number(pm.variables.get(\"clientTimeMs\"));",
+              "if (!(serverTime > 0 && clientTime > 0)) throw new Error(\"2FA testui reikia ankstesnio serverio Date atsakymo; vykdyti visa rinkini nuo pradzios.\");",
+              "const step = Math.floor((serverTime + Date.now() - clientTime) / 30000);",
               "const near = [-3, -2, -1, 0, 1, 2, 3].map(x => totp(step + x)); let wrong = 0; while (near.includes(String(wrong).padStart(6, \"0\"))) wrong++; pm.variables.set(\"totpCode\", String(wrong).padStart(6, \"0\"));",
               "pm.variables.set(\"expectedStatus\", 400);"
             ]
@@ -3999,11 +4016,14 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "const CryptoJS = require(\"crypto-js\");",
+              "const totpCrypto = require(\"crypto-js\");",
               "const decode = s => { const a = \"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567\"; let bits = 0, value = 0; const out = []; for (const ch of s) { value = ((value << 5) | a.indexOf(ch)) & 0xFFFF; bits += 5; if (bits >= 8) { out.push((value >>> (bits - 8)) & 255); bits -= 8; } } return out; };",
-              "const words = bytes => CryptoJS.lib.WordArray.create(bytes.reduce((w, b, i) => { w[i >>> 2] = (w[i >>> 2] || 0) | (b << (24 - (i % 4) * 8)); return w; }, []), bytes.length);",
-              "const totp = step => { const h = CryptoJS.HmacSHA1(CryptoJS.lib.WordArray.create([Math.floor(step / 4294967296), step >>> 0], 8), words(decode(pm.variables.get(\"totpSecret\")))); const b = h.words.flatMap(w => [w >>> 24, (w >>> 16) & 255, (w >>> 8) & 255, w & 255]); const o = b[19] & 15; return String((((b[o] & 127) << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) % 1000000).padStart(6, \"0\"); };",
-              "const step = Math.floor(Date.now() / 30000);",
+              "const words = bytes => totpCrypto.lib.WordArray.create(bytes.reduce((w, b, i) => { w[i >>> 2] = (w[i >>> 2] || 0) | (b << (24 - (i % 4) * 8)); return w; }, []), bytes.length);",
+              "const totp = step => { const h = totpCrypto.HmacSHA1(totpCrypto.lib.WordArray.create([Math.floor(step / 4294967296), step >>> 0], 8), words(decode(pm.variables.get(\"totpSecret\")))); const b = h.words.flatMap(w => [w >>> 24, (w >>> 16) & 255, (w >>> 8) & 255, w & 255]); const o = b[19] & 15; return String((((b[o] & 127) << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) % 1000000).padStart(6, \"0\"); };",
+              "const serverTime = Number(pm.variables.get(\"serverTimeMs\")), clientTime = Number(pm.variables.get(\"clientTimeMs\"));",
+              "if (!(serverTime > 0 && clientTime > 0)) throw new Error(\"2FA testui reikia ankstesnio serverio Date atsakymo; vykdyti visa rinkini nuo pradzios.\");",
+              "const step = Math.floor((serverTime + Date.now() - clientTime) / 30000);",
+              "pm.variables.set(\"totpEnabledStep\", step);",
               "pm.variables.set(\"totpCode\", totp(step + 0));",
               "pm.variables.set(\"expectedStatus\", 200);"
             ]
@@ -4151,11 +4171,13 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "const CryptoJS = require(\"crypto-js\");",
+              "const totpCrypto = require(\"crypto-js\");",
               "const decode = s => { const a = \"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567\"; let bits = 0, value = 0; const out = []; for (const ch of s) { value = ((value << 5) | a.indexOf(ch)) & 0xFFFF; bits += 5; if (bits >= 8) { out.push((value >>> (bits - 8)) & 255); bits -= 8; } } return out; };",
-              "const words = bytes => CryptoJS.lib.WordArray.create(bytes.reduce((w, b, i) => { w[i >>> 2] = (w[i >>> 2] || 0) | (b << (24 - (i % 4) * 8)); return w; }, []), bytes.length);",
-              "const totp = step => { const h = CryptoJS.HmacSHA1(CryptoJS.lib.WordArray.create([Math.floor(step / 4294967296), step >>> 0], 8), words(decode(pm.variables.get(\"totpSecret\")))); const b = h.words.flatMap(w => [w >>> 24, (w >>> 16) & 255, (w >>> 8) & 255, w & 255]); const o = b[19] & 15; return String((((b[o] & 127) << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) % 1000000).padStart(6, \"0\"); };",
-              "const step = Math.floor(Date.now() / 30000);",
+              "const words = bytes => totpCrypto.lib.WordArray.create(bytes.reduce((w, b, i) => { w[i >>> 2] = (w[i >>> 2] || 0) | (b << (24 - (i % 4) * 8)); return w; }, []), bytes.length);",
+              "const totp = step => { const h = totpCrypto.HmacSHA1(totpCrypto.lib.WordArray.create([Math.floor(step / 4294967296), step >>> 0], 8), words(decode(pm.variables.get(\"totpSecret\")))); const b = h.words.flatMap(w => [w >>> 24, (w >>> 16) & 255, (w >>> 8) & 255, w & 255]); const o = b[19] & 15; return String((((b[o] & 127) << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) % 1000000).padStart(6, \"0\"); };",
+              "const serverTime = Number(pm.variables.get(\"serverTimeMs\")), clientTime = Number(pm.variables.get(\"clientTimeMs\"));",
+              "if (!(serverTime > 0 && clientTime > 0)) throw new Error(\"2FA testui reikia ankstesnio serverio Date atsakymo; vykdyti visa rinkini nuo pradzios.\");",
+              "const step = Math.floor((serverTime + Date.now() - clientTime) / 30000);",
               "const near = [-3, -2, -1, 0, 1, 2, 3].map(x => totp(step + x)); let wrong = 0; while (near.includes(String(wrong).padStart(6, \"0\"))) wrong++; pm.variables.set(\"totpCode\", String(wrong).padStart(6, \"0\"));",
               "pm.variables.set(\"expectedStatus\", 401);"
             ]
@@ -4208,12 +4230,14 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "const CryptoJS = require(\"crypto-js\");",
+              "const totpCrypto = require(\"crypto-js\");",
               "const decode = s => { const a = \"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567\"; let bits = 0, value = 0; const out = []; for (const ch of s) { value = ((value << 5) | a.indexOf(ch)) & 0xFFFF; bits += 5; if (bits >= 8) { out.push((value >>> (bits - 8)) & 255); bits -= 8; } } return out; };",
-              "const words = bytes => CryptoJS.lib.WordArray.create(bytes.reduce((w, b, i) => { w[i >>> 2] = (w[i >>> 2] || 0) | (b << (24 - (i % 4) * 8)); return w; }, []), bytes.length);",
-              "const totp = step => { const h = CryptoJS.HmacSHA1(CryptoJS.lib.WordArray.create([Math.floor(step / 4294967296), step >>> 0], 8), words(decode(pm.variables.get(\"totpSecret\")))); const b = h.words.flatMap(w => [w >>> 24, (w >>> 16) & 255, (w >>> 8) & 255, w & 255]); const o = b[19] & 15; return String((((b[o] & 127) << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) % 1000000).padStart(6, \"0\"); };",
-              "const step = Math.floor(Date.now() / 30000);",
-              "pm.variables.set(\"totpCode\", totp(step + 1));",
+              "const words = bytes => totpCrypto.lib.WordArray.create(bytes.reduce((w, b, i) => { w[i >>> 2] = (w[i >>> 2] || 0) | (b << (24 - (i % 4) * 8)); return w; }, []), bytes.length);",
+              "const totp = step => { const h = totpCrypto.HmacSHA1(totpCrypto.lib.WordArray.create([Math.floor(step / 4294967296), step >>> 0], 8), words(decode(pm.variables.get(\"totpSecret\")))); const b = h.words.flatMap(w => [w >>> 24, (w >>> 16) & 255, (w >>> 8) & 255, w & 255]); const o = b[19] & 15; return String((((b[o] & 127) << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) % 1000000).padStart(6, \"0\"); };",
+              "const serverTime = Number(pm.variables.get(\"serverTimeMs\")), clientTime = Number(pm.variables.get(\"clientTimeMs\"));",
+              "if (!(serverTime > 0 && clientTime > 0)) throw new Error(\"2FA testui reikia ankstesnio serverio Date atsakymo; vykdyti visa rinkini nuo pradzios.\");",
+              "const step = Math.floor((serverTime + Date.now() - clientTime) / 30000);",
+              "pm.variables.set(\"totpCode\", totp(Math.max(step + 1, Number(pm.variables.get(\"totpEnabledStep\")) + 1)));",
               "pm.variables.set(\"expectedStatus\", 200);"
             ]
           }

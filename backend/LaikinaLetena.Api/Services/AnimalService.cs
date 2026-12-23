@@ -18,6 +18,7 @@ public sealed class AnimalService(ShelterDbContext db, CurrentActor current)
             if (!await db.Shelters.AnyAsync(x => x.Id == shelterId, ct)) { throw ApiException.Missing(); }
         }
         var query = db.Animals.AsNoTracking().Include(x => x.Shelter).AsQueryable();
+        // Include uzkrauna ir prieglauda, kurios duomenys patenka i sudetini AnimalResource.
         if (shelterId.HasValue) { query = query.Where(x => x.ShelterId == shelterId); }
         if (filter.ShelterId.HasValue) { query = query.Where(x => x.ShelterId == filter.ShelterId); }
         if (filter.Species is not null) { query = query.Where(x => x.Species == filter.Species); }
@@ -68,6 +69,7 @@ public sealed class AnimalService(ShelterDbContext db, CurrentActor current)
             PhotoUrl = animal.PhotoUrl,
             AcceptingApplications = animal.AcceptingApplications
         }, patch, "name", "species", "sex", "birthDate", "description", "photoUrl", "acceptingApplications");
+        // shelterId cia nekeiciamas: PATCH neturi perkelti gyvuno i kita prieglauda.
         if (request.AcceptingApplications && await db.Applications.AnyAsync(x => x.AnimalId == id && x.Status == ApplicationStatuses.Approved, ct))
         {
             throw ApiException.Conflict("Galiojanti patvirtinta globa neleidžia atidaryti paraiškų priėmimo.");

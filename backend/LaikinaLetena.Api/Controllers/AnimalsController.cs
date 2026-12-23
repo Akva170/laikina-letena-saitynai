@@ -7,12 +7,14 @@ using Microsoft.AspNetCore.Mvc;
 namespace LaikinaLetena.Api.Controllers;
 
 [ApiController, Route("api/animals")]
+// Gyvunu CRUD naudoja ta pati controller -> service principa kaip prieglaudos.
 public sealed class AnimalsController(AnimalService animals) : ControllerBase
 {
     [HttpGet]
     public Task<PageResult<AnimalResource>> List([FromQuery] AnimalQuery query, CancellationToken ct) => animals.ListAsync(query, Request, ct);
 
     [HttpGet("/api/shelters/{shelterId:long}/animals")]
+    // shelterId riboja sarasa iki vienos prieglaudos. Priklausomybe tikrina servisas.
     public Task<PageResult<AnimalResource>> Nested(long shelterId, [FromQuery] AnimalQuery query, CancellationToken ct) => animals.ListAsync(query, Request, ct, shelterId);
 
     [HttpGet("{id:long}")]

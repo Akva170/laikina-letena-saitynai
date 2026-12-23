@@ -1,14 +1,14 @@
-# Builds and tests the API against a disposable PostgreSQL, then deploys it to Azure App Service.
+# Builds React and tests the API against a disposable PostgreSQL, then deploys both to App Service.
 # Required repository settings (GitHub → Settings → Secrets and variables → Actions):
 #   secret   AZURE_WEBAPP_PUBLISH_PROFILE – the App Service publish profile (XML)
 #   variable AZURE_WEBAPP_NAME            – the App Service name
 # Runtime secrets (JWT key, DB connection string) live only in App Service settings, never here.
-name: API – build, test, deploy to Azure
+name: Application – build, test, deploy to Azure
 
 on:
   push:
-    branches: [main, lab2]
-    paths: ['backend/**', 'tests/LaikinaLetena.Api.Tests/**', 'global.json', 'LaikinaLetena.slnx', '.config/**', '.github/workflows/azure-api.yml']
+    branches: [main, lab2, lab3]
+    paths: ['backend/**', 'frontend/**', 'tests/LaikinaLetena.Api.Tests/**', 'scripts/azure/Build-WebPackage.ps1', 'global.json', 'LaikinaLetena.slnx', '.config/**', '.github/workflows/azure-api.yml']
   workflow_dispatch:
 
 permissions:
@@ -41,10 +41,20 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run lint && npm test
+        working-directory: frontend
       - run: dotnet restore LaikinaLetena.slnx --locked-mode
       - run: dotnet build LaikinaLetena.slnx --configuration Release --no-restore
       - run: dotnet test LaikinaLetena.slnx --configuration Release --no-build
-      - run: dotnet publish backend/LaikinaLetena.Api/LaikinaLetena.Api.csproj --configuration Release --no-build --output publish
+      - run: ./scripts/azure/Build-WebPackage.ps1 -OutputDirectory "$env:GITHUB_WORKSPACE/publish"
+        shell: pwsh
       - uses: actions/upload-artifact@v4
         with:
           name: api
@@ -53,8 +63,8 @@ jobs:
 
   deploy:
     needs: build-test
-    # lab2 is the active lab branch; manual "Run workflow" appears only once this file is on the default branch.
-    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/lab2'
+    # lab3 carries the combined client/API package. Default-branch dispatch availability is unchanged.
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/lab2' || github.ref == 'refs/heads/lab3'
     runs-on: ubuntu-latest
     environment:
       name: production

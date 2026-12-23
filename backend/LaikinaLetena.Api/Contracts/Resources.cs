@@ -5,9 +5,11 @@ using Microsoft.EntityFrameworkCore;
 namespace LaikinaLetena.Api.Contracts;
 
 public sealed record ShelterSummary(long Id, string Name, string City);
+// Resource DTO apibrezia, kas iseina i JSON. DB esybiu klientui tiesiogiai neatiduodame.
 public sealed record ShelterResource(long Id, string Name, string Description, string City, string Address,
     string Email, string Phone, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, Dictionary<string, string> Links);
 public sealed record AnimalResource(long Id, long ShelterId, string Name, string Species, string Sex, DateOnly? BirthDate,
+    // Gyvuno atsakyme yra ir ShelterSummary: tai resursas is dvieju esybiu.
     string Description, string? PhotoUrl, bool AcceptingApplications, ShelterSummary Shelter,
     DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, Dictionary<string, string> Links);
 public sealed record ApplicationResource(long Id, long AnimalId, long ApplicantId, DateOnly StartDate, DateOnly EndDate,
@@ -24,6 +26,7 @@ public sealed record PageResult<T>(IReadOnlyList<T> Items, int Page, int PageSiz
 
 public static class Resources
 {
+    // links pateikia adresus, kur gauti pati irasa ir susijusius resursus: esmine hypermedia.
     public static ShelterResource Shelter(Shelter x) => new(x.Id, x.Name, x.Description, x.City, x.Address, x.Email, x.Phone,
         x.CreatedAt, x.UpdatedAt, new() { ["self"] = $"/api/shelters/{x.Id}", ["animals"] = $"/api/shelters/{x.Id}/animals" });
     public static AnimalResource Animal(Animal x) => new(x.Id, x.ShelterId, x.Name, x.Species, x.Sex, x.BirthDate,
@@ -56,12 +59,15 @@ public static class Resources
     public static async Task<PageResult<TResource>> PageAsync<TEntity, TResource>(IQueryable<TEntity> query,
         PageQuery page, HttpRequest request, Func<TEntity, TResource> map, CancellationToken ct)
     {
+        // Filtrai ir rikiavimas jau sudeti servise. DB grazina tik prasoma puslapi, ne visa sarasa.
         var count = await query.CountAsync(ct);
         var totalPages = (int)Math.Ceiling(count / (double)page.PageSize);
         var offset = (long)(page.Page - 1) * page.PageSize;
         var items = offset >= count ? [] : await query.Skip((int)offset).Take(page.PageSize).ToListAsync(ct);
+        // Skip praleidzia ankstesnius irasus, Take apriboja grazinamu irasu kieki.
         string Link(int number)
         {
+            // Puslapio nuorodoje issaugomi filtrai, kad next nepamestu, pvz., pasirinktos rusies.
             var values = request.Query.ToDictionary(x => x.Key, x => (string?)x.Value.ToString(), StringComparer.OrdinalIgnoreCase);
             values["page"] = number.ToString(System.Globalization.CultureInfo.InvariantCulture);
             values["pageSize"] = page.PageSize.ToString(System.Globalization.CultureInfo.InvariantCulture);

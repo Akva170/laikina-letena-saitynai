@@ -43,11 +43,13 @@ public sealed class AuthService(ShelterDbContext db, TokenService tokens, TwoFac
             throw new ApiException(401, "Neteisingas el. paštas arba slaptažodis.");
         }
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        // Every successful password check must re-read under the same lock used by 2FA enable and role changes.
+        // Keep it through session creation: enable either precedes this login (factor required) or revokes its session.
+        actor = await RowLocks.ActorAsync(db, actor.Id, ct);
         if (actor.TwoFactorEnabled)
         {
             // The second factor is checked only after the password; the row lock serializes attempts and the failure counter.
-            var locked = await RowLocks.ActorAsync(db, actor.Id, ct);
-            try { await twoFactor.VerifyLoginAsync(locked, input, ct); }
+            try { await twoFactor.VerifyLoginAsync(actor, input, ct); }
             catch (ApiException)
             {
                 await transaction.CommitAsync(ct); // keeps the failure counter / consumed code

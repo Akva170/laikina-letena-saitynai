@@ -16,6 +16,7 @@ public sealed class ApplicationService(ShelterDbContext db, CurrentActor current
         RequestBodies.Validate(filter);
         if (shelterId.HasValue && animalId.HasValue) { await CheckHierarchyAsync(shelterId.Value, animalId.Value, ct); }
         var query = db.Applications.AsNoTracking().AsQueryable();
+        // Pirmiausia apribojama matoma apimtis pagal role, tik tada taikomi papildomi filtrai ir puslapiai.
         if (actor.Role == Roles.Caregiver) { query = query.Where(x => x.ApplicantId == actor.Id); }
         else if (actor.Role == Roles.Staff) { query = query.Where(x => x.Animal.ShelterId == actor.ShelterId); }
         else if (actor.Role != Roles.Administrator) { throw ApiException.Forbidden(); }
@@ -35,6 +36,7 @@ public sealed class ApplicationService(ShelterDbContext db, CurrentActor current
         var application = await db.Applications.AsNoTracking().Include(x => x.Animal).SingleOrDefaultAsync(x => x.Id == id, ct)
             ?? throw ApiException.Missing();
         if (animalId.HasValue && application.AnimalId != animalId) { throw ApiException.Missing(); }
+        // Net ir egzistuojanti paraiska po svetimo gyvuno URL turi grazinti 404.
         CanRead(actor, application);
         return Resources.Application(application);
     }
@@ -43,9 +45,11 @@ public sealed class ApplicationService(ShelterDbContext db, CurrentActor current
     {
         var actor = await current.RequireAsync(ct);
         if (actor.Role != Roles.Caregiver) { throw ApiException.Forbidden(); }
+        // Paraiska kuria globejas. Administratorius ja gali valdyti, bet sio POST neatlieka.
         RequestBodies.Validate(request);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var animal = await RowLocks.AnimalAsync(db, request.AnimalId, ct);
+        // Uzraktas suderina vienalaiki paraiskos pateikima su globos patvirtinimu.
         if (!animal.AcceptingApplications || await db.Applications.AnyAsync(x => x.AnimalId == animal.Id && x.Status == ApplicationStatuses.Approved, ct))
         {
             throw ApiException.Conflict("Šiam gyvūnui naujos paraiškos nepriimamos.");
@@ -75,6 +79,7 @@ public sealed class ApplicationService(ShelterDbContext db, CurrentActor current
             Phone = application.Phone,
             Conditions = application.Conditions
         }, patch, "startDate", "endDate", "phone", "conditions");
+        // Paprastas redagavimas nekeicia savininko, gyvuno ar darbuotojo sprendimo.
         Apply(application, request);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -94,6 +99,7 @@ public sealed class ApplicationService(ShelterDbContext db, CurrentActor current
             (ApplicationStatuses.Approved, ApplicationStatuses.Cancelled or ApplicationStatuses.Completed) => true,
             _ => false
         };
+        // Leidziami tik sie busenu perejimai, o ne bet koks pateiktas statusas.
         if (!allowed) { throw ApiException.Conflict("Toks paraiškos būsenos perėjimas negalimas."); }
         if (request.Status is ApplicationStatuses.Rejected or ApplicationStatuses.Cancelled && string.IsNullOrWhiteSpace(request.Reason))
         {
@@ -146,6 +152,7 @@ public sealed class ApplicationService(ShelterDbContext db, CurrentActor current
 
     private async Task CheckHierarchyAsync(long shelterId, long animalId, CancellationToken ct)
     {
+        // Tikrinami abu ID kartu. Tikras gyvunas kitoje prieglaudoje sito patikrinimo nepraeina.
         RequestBodies.Positive(shelterId); RequestBodies.Positive(animalId);
         if (!await db.Animals.AnyAsync(x => x.Id == animalId && x.ShelterId == shelterId, ct)) { throw ApiException.Missing(); }
     }

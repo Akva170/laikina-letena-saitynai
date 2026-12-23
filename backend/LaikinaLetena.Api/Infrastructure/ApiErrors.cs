@@ -20,11 +20,13 @@ public sealed class ApiException(int status, string message, IReadOnlyDictionary
 
 public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : IExceptionHandler
 {
+    // Zinomos ivesties, teisiu ir rysiu klaidos paverciamos prasmingais HTTP atsakymais.
     public async ValueTask<bool> TryHandleAsync(HttpContext context, Exception error, CancellationToken ct)
     {
         var postgres = error is DbUpdateException update ? update.InnerException as PostgresException : error as PostgresException;
         var knownConflict = postgres?.SqlState is PostgresErrorCodes.ForeignKeyViolation or PostgresErrorCodes.UniqueViolation or PostgresErrorCodes.CheckViolation;
         var status = error is ApiException api ? api.Status : knownConflict ? 409 : 500;
+        // Nenumatyta klaida lieka 500 ir registruojama; jos neslepiame po tariamu 200 ar 400.
         var detail = error is ApiException expected ? expected.Message : knownConflict
             ? "Veiksmas pažeistų duomenų ryšį arba būsenos apribojimą."
             : "Užklausos apdoroti nepavyko.";

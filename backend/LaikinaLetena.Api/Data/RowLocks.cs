@@ -6,6 +6,8 @@ namespace LaikinaLetena.Api.Data;
 
 public static class RowLocks
 {
+    // FOR UPDATE uzrakina konkrecia eilute transakcijos metu, kad lygiagretus veiksmai nesusikirstu.
+    // ID perduodamas kaip SQL parametras, o ne iklijuojamas i SQL teksta.
     public static async Task<Shelter> ShelterAsync(ShelterDbContext db, long id, CancellationToken ct)
     {
         RequestBodies.Positive(id);

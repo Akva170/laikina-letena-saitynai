@@ -4,6 +4,8 @@ namespace LaikinaLetena.Api.Contracts;
 
 public sealed class ShelterRequest
 {
+    // Request DTO nusako leidziama ivesti informacija ir jos ribas.
+    // Required, StringLength ir kiti atributai naudojami validavimui.
     [Required, StringLength(120, MinimumLength = 2)] public string Name { get; set; } = "";
     [Required, StringLength(2000)] public string Description { get; set; } = "";
     [Required, StringLength(100, MinimumLength = 2)] public string City { get; set; } = "";
@@ -142,6 +144,7 @@ public sealed class RoleAssignmentRequest : IValidatableObject
 
 public class PageQuery
 {
+    // Puslapiu ribos: numeris nuo 1, viename puslapyje daugiausia 100 irasu.
     [Range(1, int.MaxValue)] public int Page { get; set; } = 1;
     [Range(1, 100)] public int PageSize { get; set; } = 20;
 }

@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1060" viewBox="0 0 1440 1060" role="img" aria-labelledby="title desc"><title id="title">03 / Gyvūno detalė ir paraiškos modalas</title><desc id="desc">Vielinis maketas. Pavyzdiniai duomenys, ne veikianti programa. Planuojamas kelias /animals/:id.</desc><g font-family="Segoe UI, sans-serif">
+<rect x="0" y="0" width="1440" height="1060" rx="0" fill="#f6f3eb" stroke="none"/>
+<rect x="0" y="0" width="1440" height="38" rx="0" fill="#244e40" stroke="none"/>
+<text x="32" y="25" font-size="13" fill="white" font-weight="600">03 / Gyvūno detalė ir paraiškos modalas · MAKETAS</text>
+<text x="1000" y="25" font-size="13" fill="#d8e2d9" font-weight="400">/animals/:id</text>
+<rect x="0" y="38" width="1440" height="88" rx="0" fill="#fffdf7" stroke="none"/>
+<g transform="translate(52 69) scale(1.1)" fill="#244e40"><ellipse cx="13" cy="20" rx="10" ry="8"/><ellipse cx="3" cy="9" rx="4" ry="5"/><ellipse cx="12" cy="4" rx="4" ry="5"/><ellipse cx="22" cy="8" rx="4" ry="5"/></g>
+<text x="100" y="91" font-size="26" fill="#213c35" font-weight="700">laikina letena</text>
+<g transform="translate(540 71) scale(0.75)" fill="#244e40"><ellipse cx="13" cy="20" rx="10" ry="8"/><ellipse cx="3" cy="9" rx="4" ry="5"/><ellipse cx="12" cy="4" rx="4" ry="5"/><ellipse cx="22" cy="8" rx="4" ry="5"/></g>
+<text x="572" y="90" font-size="16" fill="#244e40" font-weight="700">Gyvūnai</text>
+<rect x="540" y="109" width="128" height="3" rx="1" fill="#244e40" stroke="none"/>
+<g transform="translate(700 71)" fill="none" stroke="#244e40" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12 12 3l10 9M5 10v12h14V10M10 22v-8h5v8"/></g>
+<text x="732" y="90" font-size="16" fill="#62716a" font-weight="400">Prieglaudos</text>
+<g transform="translate(894 71)" fill="none" stroke="#244e40" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="17" height="20" rx="2"/><path d="M8 9h9M8 14h9M8 19h6"/></g>
+<text x="926" y="90" font-size="16" fill="#62716a" font-weight="400">Paraiškos</text>
+<rect x="1190" y="60" width="195" height="46" rx="9" fill="white" stroke="#dedfd5"/>
+<text x="1206" y="89" font-size="16" fill="#244e40" font-weight="600">Paskyra</text>
+<text x="54" y="171" font-size="15" fill="#62716a" font-weight="400">Prieglaudos / Kauno prieglauda / Mila</text>
+<rect x="54" y="203" width="622" height="410" rx="12" fill="#e8e4d6" stroke="none"/>
+<g transform="translate(365.0 408.0) scale(1.8636363636363635)">
+<ellipse cx="0" cy="70" rx="94" ry="10" fill="#d5d2c3"/>
+<path d="M-48 61 Q-67-36 0-40 Q63-34 45 64Z" fill="#c39b70"/>
+<path d="M-35-43Q-92-51-72 27Q-49 37-35-18M35-43Q92-51 72 27Q49 37 35-18" fill="#8b6a51"/>
+<ellipse cx="0" cy="-7" rx="48" ry="46" fill="#c39b70"/><ellipse cx="0" cy="17" rx="27" ry="21" fill="#ede0c9"/>
+<g fill="#34443b"><circle cx="-18" cy="-10" r="4"/><circle cx="18" cy="-10" r="4"/><path d="M-7 9Q0 3 7 9L0 16Z"/></g>
+<path d="M-28 37Q0 49 29 36" stroke="#638575" stroke-width="10" fill="none"/><circle cx="0" cy="47" r="6" fill="#b44c32"/></g>
+<text x="714" y="244" font-size="44" fill="#213c35" font-weight="700">Mila</text>
+<rect x="714" y="269" width="165" height="28" rx="14" fill="#e6eee0" stroke="none"/>
+<text x="726" y="288" font-size="13" fill="#244e40" font-weight="600">Ieško globos</text>
+<text x="714" y="337" font-size="18" fill="#62716a" font-weight="400">Šuo · Patelė</text>
+<text x="714" y="369" font-size="18" fill="#62716a" font-weight="400">Kauno prieglauda</text>
+<text x="714" y="401" font-size="18" fill="#62716a" font-weight="400">Rami ir smalsi. Prieglaudos pateiktas</text>
+<text x="714" y="433" font-size="18" fill="#62716a" font-weight="400">aprašymas ir informacija globėjui.</text>
+<rect x="714" y="494" width="285" height="46" rx="9" fill="#244e40" stroke="none"/>
+<text x="730" y="523" font-size="16" fill="white" font-weight="600">Pateikti globos paraišką</text>
+<text x="54" y="673" font-size="26" fill="#213c35" font-weight="700">Apie gyvūną</text>
+<text x="54" y="717" font-size="18" fill="#62716a" font-weight="400">Čia pateikiamas visas gyvūno aprašymas, gimimo data ir prieglaudos kontaktai.</text>
+<text x="54" y="743" font-size="18" fill="#62716a" font-weight="400">Darbuotojui: redaguoti, pašalinti, peržiūrėti šio gyvūno paraiškas.</text>
+<rect x="0" y="962" width="1440" height="98" rx="0" fill="#244e40" stroke="none"/>
+<text x="54" y="999" font-size="22" fill="white" font-weight="700">laikina letena</text>
+<text x="54" y="1028" font-size="14" fill="#e0e6db" font-weight="400">Gyvūnai ir laikinos globos paraiškos</text>
+<text x="690" y="1000" font-size="15" fill="white" font-weight="400">Gyvūnų katalogas     Prieglaudos     Mano paskyra</text>
+<text x="1050" y="1031" font-size="13" fill="#e0e6db" font-weight="400">SAITYNAI · Mokomasis projektas</text>
+<rect x="0" y="126" width="1440" height="934" rx="0" fill="#213c3566" stroke="none"/>
+<rect x="719" y="160" width="665" height="754" rx="18" fill="#fffdf7" stroke="none"/>
+<text x="751" y="204" font-size="13" fill="#b44c32" font-weight="700">PARAIŠKA LAIKINAI GLOBAI</text>
+<text x="751" y="249" font-size="31" fill="#213c35" font-weight="700">Laikina globa Milai</text>
+<text x="1330" y="201" font-size="28" fill="#213c35" font-weight="400">×</text>
+<text x="751" y="287" font-size="15" fill="#62716a" font-weight="400">Kauno prieglauda · Paraišką pateikiate savo vardu</text>
+<text x="751" y="331" font-size="14" fill="#213c35" font-weight="600">Globos pradžia</text>
+<rect x="751" y="342" width="281" height="46" rx="8" fill="white" stroke="#dedfd5"/>
+<text x="764" y="370" font-size="16" fill="#62716a" font-weight="400">2027-01-05     ▦</text>
+<text x="1053" y="331" font-size="14" fill="#213c35" font-weight="600">Globos pabaiga</text>
+<rect x="1053" y="342" width="298" height="46" rx="8" fill="white" stroke="#dedfd5"/>
+<text x="1066" y="370" font-size="16" fill="#62716a" font-weight="400">2027-02-05     ▦</text>
+<text x="751" y="426" font-size="14" fill="#213c35" font-weight="600">Telefono numeris</text>
+<rect x="751" y="437" width="600" height="46" rx="8" fill="white" stroke="#dedfd5"/>
+<text x="764" y="465" font-size="16" fill="#62716a" font-weight="400">+370 600 00000</text>
+<text x="751" y="520" font-size="14" fill="#213c35" font-weight="600">Globos sąlygos</text>
+<rect x="751" y="531" width="600" height="140" rx="8" fill="white" stroke="#dedfd5"/>
+<text x="764" y="559" font-size="16" fill="#62716a" font-weight="400">Aprašykite aplinką ir galimybę pasirūpinti gyvūnu.</text>
+<rect x="751" y="702" width="600" height="70" rx="10" fill="#e9eee2" stroke="none"/>
+<text x="768" y="728" font-size="15" fill="#244e40" font-weight="400">Pateiktą paraišką nagrinės prieglauda.</text>
+<text x="768" y="751" font-size="15" fill="#244e40" font-weight="400">Jos būseną matysite skiltyje „Paraiškos“.</text>
+<rect x="1028" y="820" width="132" height="46" rx="9" fill="white" stroke="#dedfd5"/>
+<text x="1044" y="849" font-size="16" fill="#244e40" font-weight="600">Atšaukti</text>
+<rect x="1176" y="820" width="175" height="46" rx="9" fill="#244e40" stroke="none"/>
+<text x="1192" y="849" font-size="16" fill="white" font-weight="600">Pateikti paraišką</text>
+</g></svg>

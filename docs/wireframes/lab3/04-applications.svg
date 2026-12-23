@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1060" viewBox="0 0 1440 1060" role="img" aria-labelledby="title desc"><title id="title">04 / Paraiškų valdymas</title><desc id="desc">Vielinis maketas. Pavyzdiniai duomenys, ne veikianti programa. Planuojamas kelias /applications + /applications/:id.</desc><g font-family="Segoe UI, sans-serif">
+<rect x="0" y="0" width="1440" height="1060" rx="0" fill="#f6f3eb" stroke="none"/>
+<rect x="0" y="0" width="1440" height="38" rx="0" fill="#244e40" stroke="none"/>
+<text x="32" y="25" font-size="13" fill="white" font-weight="600">04 / Paraiškų valdymas · MAKETAS</text>
+<text x="1000" y="25" font-size="13" fill="#d8e2d9" font-weight="400">/applications + /applications/:id</text>
+<rect x="0" y="38" width="1440" height="88" rx="0" fill="#fffdf7" stroke="none"/>
+<g transform="translate(52 69) scale(1.1)" fill="#244e40"><ellipse cx="13" cy="20" rx="10" ry="8"/><ellipse cx="3" cy="9" rx="4" ry="5"/><ellipse cx="12" cy="4" rx="4" ry="5"/><ellipse cx="22" cy="8" rx="4" ry="5"/></g>
+<text x="100" y="91" font-size="26" fill="#213c35" font-weight="700">laikina letena</text>
+<g transform="translate(540 71) scale(0.75)" fill="#244e40"><ellipse cx="13" cy="20" rx="10" ry="8"/><ellipse cx="3" cy="9" rx="4" ry="5"/><ellipse cx="12" cy="4" rx="4" ry="5"/><ellipse cx="22" cy="8" rx="4" ry="5"/></g>
+<text x="572" y="90" font-size="16" fill="#62716a" font-weight="400">Gyvūnai</text>
+<g transform="translate(700 71)" fill="none" stroke="#244e40" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12 12 3l10 9M5 10v12h14V10M10 22v-8h5v8"/></g>
+<text x="732" y="90" font-size="16" fill="#62716a" font-weight="400">Prieglaudos</text>
+<g transform="translate(894 71)" fill="none" stroke="#244e40" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="17" height="20" rx="2"/><path d="M8 9h9M8 14h9M8 19h6"/></g>
+<text x="926" y="90" font-size="16" fill="#244e40" font-weight="700">Paraiškos</text>
+<rect x="894" y="109" width="128" height="3" rx="1" fill="#244e40" stroke="none"/>
+<rect x="1190" y="60" width="195" height="46" rx="9" fill="white" stroke="#dedfd5"/>
+<text x="1206" y="89" font-size="16" fill="#244e40" font-weight="600">Paskyra</text>
+<text x="54" y="177" font-size="13" fill="#b44c32" font-weight="700">PRIEGLAUDOS DARBUOTOJAS</text>
+<text x="54" y="236" font-size="42" fill="#213c35" font-weight="700">Globos paraiškos</text>
+<text x="54" y="274" font-size="18" fill="#62716a" font-weight="400">Peržiūrėkite savo prieglaudos paraiškas ir priimkite sprendimus.</text>
+<rect x="54" y="310" width="1330" height="107" rx="12" fill="#fffdf7" stroke="#dedfd5"/>
+<text x="78" y="340" font-size="14" fill="#213c35" font-weight="600">Būsena</text>
+<rect x="78" y="351" width="300" height="46" rx="8" fill="white" stroke="#dedfd5"/>
+<text x="91" y="379" font-size="16" fill="#62716a" font-weight="400">Visos būsenos   ▾</text>
+<text x="403" y="340" font-size="14" fill="#213c35" font-weight="600">Gyvūnas</text>
+<rect x="403" y="351" width="370" height="46" rx="8" fill="white" stroke="#dedfd5"/>
+<text x="416" y="379" font-size="16" fill="#62716a" font-weight="400">Visi gyvūnai   ▾</text>
+<rect x="799" y="351" width="150" height="46" rx="9" fill="#244e40" stroke="none"/>
+<text x="815" y="380" font-size="16" fill="white" font-weight="600">Filtruoti</text>
+<rect x="54" y="448" width="804" height="425" rx="12" fill="white" stroke="#dedfd5"/>
+<rect x="55" y="449" width="802" height="58" rx="12" fill="#e9eee2" stroke="none"/>
+<text x="78" y="486" font-size="15" fill="#244e40" font-weight="600">Gyvūnas / globėjas</text>
+<text x="370" y="486" font-size="15" fill="#244e40" font-weight="600">Laikotarpis</text>
+<text x="590" y="486" font-size="15" fill="#244e40" font-weight="600">Būsena</text>
+<text x="78" y="552" font-size="17" fill="#213c35" font-weight="600">Mila / Globėjas A</text>
+<text x="370" y="552" font-size="16" fill="#62716a" font-weight="400">01-05 – 02-05</text>
+<rect x="586" y="530" width="150" height="28" rx="14" fill="#f1e7d4" stroke="none"/>
+<text x="598" y="549" font-size="13" fill="#244e40" font-weight="600">Laukiama</text>
+<text x="78" y="583" font-size="14" fill="#244e40" font-weight="400">Atverti paraišką →</text>
+<text x="78" y="657" font-size="17" fill="#213c35" font-weight="600">Rikis / Globėjas B</text>
+<text x="370" y="657" font-size="16" fill="#62716a" font-weight="400">01-10 – 02-10</text>
+<rect x="586" y="635" width="150" height="28" rx="14" fill="#e6eee0" stroke="none"/>
+<text x="598" y="654" font-size="13" fill="#244e40" font-weight="600">Patvirtinta</text>
+<text x="78" y="688" font-size="14" fill="#244e40" font-weight="400">Atverti paraišką →</text>
+<text x="78" y="762" font-size="17" fill="#213c35" font-weight="600">Mila / Globėjas C</text>
+<text x="370" y="762" font-size="16" fill="#62716a" font-weight="400">01-07 – 02-07</text>
+<rect x="586" y="740" width="150" height="28" rx="14" fill="#e6eee0" stroke="none"/>
+<text x="598" y="759" font-size="13" fill="#244e40" font-weight="600">Atmesta</text>
+<text x="78" y="793" font-size="14" fill="#244e40" font-weight="400">Atverti paraišką →</text>
+<rect x="886" y="448" width="498" height="425" rx="12" fill="#fffdf7" stroke="#dedfd5"/>
+<text x="912" y="491" font-size="25" fill="#213c35" font-weight="700">Paraiška #12 · Mila</text>
+<rect x="912" y="514" width="145" height="28" rx="14" fill="#f1e7d4" stroke="none"/>
+<text x="924" y="533" font-size="13" fill="#244e40" font-weight="600">Laukiama</text>
+<text x="912" y="577" font-size="16" fill="#62716a" font-weight="400">Globėjas A · +370 600 00000</text>
+<text x="912" y="608" font-size="16" fill="#62716a" font-weight="400">2027-01-05 – 2027-02-05</text>
+<text x="912" y="639" font-size="16" fill="#62716a" font-weight="400">Sąlygos: ramus butas, kasdienė priežiūra.</text>
+<text x="912" y="670" font-size="16" fill="#62716a" font-weight="400">Prieglauda → Gyvūnas → Paraiška</text>
+<rect x="912" y="733" width="199" height="46" rx="9" fill="#244e40" stroke="none"/>
+<text x="928" y="762" font-size="16" fill="white" font-weight="600">Priimti sprendimą</text>
+<text x="912" y="813" font-size="15" fill="#62716a" font-weight="400">Sprendimas atveria atskirą modalą.</text>
+<text x="54" y="913" font-size="16" fill="#62716a" font-weight="400">Globėjui: tik jo paraiškos; laukiančią galima redaguoti arba pašalinti modale.</text>
+<rect x="0" y="962" width="1440" height="98" rx="0" fill="#244e40" stroke="none"/>
+<text x="54" y="999" font-size="22" fill="white" font-weight="700">laikina letena</text>
+<text x="54" y="1028" font-size="14" fill="#e0e6db" font-weight="400">Gyvūnai ir laikinos globos paraiškos</text>
+<text x="690" y="1000" font-size="15" fill="white" font-weight="400">Gyvūnų katalogas     Prieglaudos     Mano paskyra</text>
+<text x="1050" y="1031" font-size="13" fill="#e0e6db" font-weight="400">SAITYNAI · Mokomasis projektas</text>
+</g></svg>

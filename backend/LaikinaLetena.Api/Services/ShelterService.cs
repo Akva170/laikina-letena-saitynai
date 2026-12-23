@@ -13,6 +13,7 @@ public sealed class ShelterService(ShelterDbContext db, CurrentActor current)
     {
         RequestBodies.Validate(filter);
         var query = db.Shelters.AsNoTracking();
+        // Kol kas sudaroma uzklausa. Where filtrai sujungiami AND ir vykdomi duomenu bazeje.
         if (!string.IsNullOrWhiteSpace(filter.City))
         {
             var city = filter.City.Trim().ToLowerInvariant();
@@ -35,6 +36,7 @@ public sealed class ShelterService(ShelterDbContext db, CurrentActor current)
         var shelter = new Shelter();
         Apply(shelter, request);
         db.Shelters.Add(shelter);
+        // Add pazymi nauja irasa, o SaveChangesAsync realiai ji issaugo DB.
         await db.SaveChangesAsync(ct);
         return Resources.Shelter(shelter);
     }
@@ -67,6 +69,7 @@ public sealed class ShelterService(ShelterDbContext db, CurrentActor current)
         var shelter = await RowLocks.ShelterAsync(db, id, ct);
         if (await db.Animals.AnyAsync(x => x.ShelterId == id, ct) || await db.Actors.AnyAsync(x => x.ShelterId == id, ct))
         {
+            // Susijusiu irasu neprarandame tyliai: toks salinimas yra 409 konfliktas.
             throw ApiException.Conflict("Prieglauda turi gyvūnų arba darbuotojų.");
         }
         db.Shelters.Remove(shelter);

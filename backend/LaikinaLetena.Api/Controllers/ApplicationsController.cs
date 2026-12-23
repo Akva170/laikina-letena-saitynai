@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace LaikinaLetena.Api.Controllers;
 
 [ApiController, Authorize, Route("api/foster-applications")]
+// Paraisku skaitymui ir keitimui visada reikia prisijungimo.
 public sealed class ApplicationsController(ApplicationService applications) : ControllerBase
 {
     [HttpGet]
@@ -20,6 +21,8 @@ public sealed class ApplicationsController(ApplicationService applications) : Co
     public Task<ApplicationResource> Get(long id, CancellationToken ct) => applications.GetAsync(id, ct);
 
     [HttpGet("/api/shelters/{shelterId:long}/animals/{animalId:long}/foster-applications/{id:long}")]
+    // Pilna grandine viename URL: prieglauda -> gyvunas -> konkreti paraiska.
+    // Vien egzistuojanciu ID nepakanka: jie turi priklausyti tai paciai grandinei.
     public Task<ApplicationResource> NestedGet(long shelterId, long animalId, long id, CancellationToken ct) => applications.GetAsync(id, ct, shelterId, animalId);
 
     [HttpPost]
@@ -34,6 +37,7 @@ public sealed class ApplicationsController(ApplicationService applications) : Co
     public Task<ApplicationResource> Patch(long id, JsonElement patch, CancellationToken ct) => applications.PatchAsync(id, patch, ct);
 
     [HttpPatch("{id:long}/status")]
+    // Sprendimas atskirtas nuo paprasto PATCH, kad globejas pats nepatvirtintu savo paraiskos.
     public Task<ApplicationResource> Decide(long id, DecisionRequest request, CancellationToken ct) => applications.DecideAsync(id, request, ct);
 
     [HttpDelete("{id:long}")]

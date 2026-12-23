@@ -11,6 +11,7 @@ using Microsoft.OpenApi;
 using System.Text.Json.Serialization;
 
 var builder = WebApplication.CreateBuilder(args.Where(x => x is not ("--inspect-db" or "--initialize-db")).ToArray());
+// Programos pradzia: cia sujungiami DB, servisai, prisijungimas ir HTTP marsrutai.
 if (args.Contains("--inspect-db") || args.Contains("--initialize-db"))
 {
     try { return await DatabaseCommands.RunAsync(builder.Configuration, args.Contains("--initialize-db")); }
@@ -39,6 +40,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<CurrentActor>();
 builder.Services.AddScoped<ShelterService>();
+// AddScoped duoda atskira serviso egzemplioriu kiekvienai HTTP uzklausai.
 builder.Services.AddScoped<AnimalService>();
 builder.Services.AddScoped<ApplicationService>();
 builder.Services.AddScoped<AuthService>();
@@ -88,10 +90,23 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
         };
     });
 builder.Services.AddAuthorization();
+builder.Services.AddCors(options => options.AddPolicy("Client", policy =>
+{
+    var origins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+        ?? (builder.Environment.IsDevelopment()
+            ? ["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:4173", "http://127.0.0.1:4173"]
+            : []);
+    if (origins.Length > 0)
+    {
+        policy.WithOrigins(origins).WithMethods("GET", "POST", "PATCH", "DELETE")
+            .WithHeaders("Content-Type", "Authorization").WithExposedHeaders("Location");
+    }
+}));
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi(options =>
 {
+    // Specifikacija sudaroma is tikru marsrutu ir DTO, o transformeriai prideda kodus bei pavyzdzius.
     options.AddDocumentTransformer<Lab1OpenApiTransformer>();
     options.AddDocumentTransformer<AuthOpenApiTransformer>();
     options.AddDocumentTransformer((document, context, ct) =>
@@ -133,6 +148,27 @@ app.UseExceptionHandler();
 app.UseStatusCodePages(async context =>
     await Results.Problem(statusCode: context.HttpContext.Response.StatusCode,
         title: "Užklausa neįvykdyta", instance: context.HttpContext.Request.Path).ExecuteAsync(context.HttpContext));
+// Published React files share the API origin. API and missing asset routes must keep their HTTP errors.
+var hasClient = Directory.Exists(app.Environment.WebRootPath);
+if (hasClient)
+{
+    app.UseDefaultFiles();
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        OnPrepareResponse = context =>
+        {
+            context.Context.Response.Headers.XContentTypeOptions = "nosniff";
+            context.Context.Response.Headers["Referrer-Policy"] = "no-referrer";
+            if (context.File.Name == "index.html")
+            {
+                context.Context.Response.Headers.CacheControl = "no-cache";
+            }
+        }
+    });
+}
+app.UseRouting();
+// Uzklausa pereina per siuos sluoksnius pries pasiekdama controller metoda.
+app.UseCors("Client");
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
@@ -155,6 +191,17 @@ app.UseSwaggerUI(options =>
     options.ConfigObject.ValidatorUrl = null;
 });
 app.MapControllers();
+// Be sio kvietimo controller atributuose aprasyti API adresai nebutu pasiekiami.
+
+if (hasClient)
+{
+    // Restrict SPA fallback to client routes so /api/*, /assets/* and /health/* never return HTML.
+    foreach (var route in new[] { "/", "/animals/{*path:nonfile}", "/shelters/{*path:nonfile}",
+        "/applications/{*path:nonfile}", "/login", "/register", "/account", "/users" })
+    {
+        app.MapFallbackToFile(route, "index.html").ExcludeFromDescription();
+    }
+}
 
 app.Run();
 return 0;

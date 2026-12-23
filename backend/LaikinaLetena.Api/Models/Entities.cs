@@ -25,6 +25,7 @@ public static class ApplicationStatuses
 
 public sealed class Shelter : Entity
 {
+    // Pirmas dalykines srities objektas. Viena prieglauda turi daug gyvunu.
     public string Name { get; set; } = "";
     public string Description { get; set; } = "";
     public string City { get; set; } = "";
@@ -36,6 +37,7 @@ public sealed class Shelter : Entity
 
 public sealed class Actor : Entity
 {
+    // Paskyra reikalinga prisijungimui, bet ji neiskaiciuojama i tris hierarchijos objektus.
     public string Name { get; set; } = "";
     public string Email { get; set; } = "";
     public string Role { get; set; } = Roles.Caregiver;
@@ -97,6 +99,7 @@ public sealed class RefreshToken
 
 public sealed class Animal : Entity
 {
+    // Antras objektas. ShelterId yra nuoroda i prieglauda duomenu bazeje.
     public long ShelterId { get; set; }
     public Shelter Shelter { get; set; } = null!;
     public string Name { get; set; } = "";
@@ -110,6 +113,7 @@ public sealed class Animal : Entity
 
 public sealed class FosterApplication : Entity
 {
+    // Trecias objektas. AnimalId sieja su gyvunu, ApplicantId nurodo paraiskos savininka.
     public long AnimalId { get; set; }
     public Animal Animal { get; set; } = null!;
     public long ApplicantId { get; set; }

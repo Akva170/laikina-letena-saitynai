@@ -1,6 +1,7 @@
 using LaikinaLetena.Api.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
@@ -13,7 +14,8 @@ public sealed class PostgresSchema : IAsyncLifetime
     public string ConnectionString { get; private set; } = "";
     public string Password { get; } = Guid.NewGuid().ToString("N");
 
-    public ShelterDbContext OpenContext() => new(new DbContextOptionsBuilder<ShelterDbContext>()
+    public ShelterDbContext OpenContext(params IInterceptor[] interceptors) => new(new DbContextOptionsBuilder<ShelterDbContext>()
+        .AddInterceptors(interceptors)
         .UseNpgsql(ConnectionString, x => x.MigrationsHistoryTable("__EFMigrationsHistory", Schema))
         .ReplaceService<IModelCacheKeyFactory, SchemaModelCacheKeyFactory>().Options, Schema);
 

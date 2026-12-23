@@ -1,88 +1,64 @@
-# LAB 2 autentifikavimo ir autorizacijos sutartis
+# Autentifikavimas ir autorizacija
 
-Versija: 2026-12-18 (papildyta 2FA). Sprendimai suderinti prieš realizaciją; vykdomas šaltinis – `Controllers/AuthController.cs`, `Controllers/UsersController.cs`, `Services/AuthService.cs`, `Services/TokenService.cs`, `Services/TwoFactorService.cs`, `Services/Totp.cs`, `Services/UserService.cs` ir `Infrastructure/AuthOpenApiTransformer.cs`. Eksportai: [api-spec.yaml](../../api-spec.yaml), [JSON](../openapi/lab1.openapi.json).
+## Žetonai ir sesija
 
-## Žetonai
-
-| Žetonas | Forma | Galiojimas | Transportas | Saugojimas serveryje |
-|---|---|---|---|---|
-| Access | JWT, HS256 | 15 min. (`ClockSkew = 0`) | `Authorization: Bearer <token>` | nesaugomas; tikrinama sesija |
-| Refresh | neskaidrus 256 bitų atsitiktinis, base64url (43 simb.) | 7 d. nuo išdavimo | JSON kūnas `refreshToken` | tik SHA-256 hash, `lab1.refresh_tokens` |
-
-Access JWT claims: `sub` (naudotojo ID), `role` (`administrator`, `shelterStaff`, `caregiver`), `sid` (sesijos ID), `jti`, `iat`, `nbf`, `exp`, `iss = laikina-letena.local`, `aud = laikina-letena.local-client`. Žetone nėra slaptažodžių ar kitų asmens duomenų. Pasirašoma `TokenService.IssueAccess`; tikrinama `Program.cs` JwtBearer parametrais: parašas, tik HS256, išdavėjas, auditorija, galiojimas. Po parašo patikros `OnTokenValidated` tikrina, ar `sid` sesija aktyvi ir priklauso `sub` naudotojui; kitaip 401.
-
-Pasirašymo raktas: `Jwt:SigningKey`, base64, ne trumpesnis nei 256 bitai (vietoje – 512 bitų). Vietoje laikomas User Secrets `laikina-letena-local`, vėliau – aplinkos kintamajame `Jwt__SigningKey`. Į Git nepatenka. Trūkstant ar esant per trumpam raktui API nepasileidžia. Testai naudoja atsitiktinį kiekvieno paleidimo raktą per aplinkos kintamąjį.
-
-Teisės nustatomos serveryje iš DB naudotojo įrašo (`CurrentActor`), o ne iš kliento siunčiamų laukų. Rolė žetone naudojama kaip informacija klientui ir gynimo reikalavimui; pakeitus rolę senos sesijos atšaukiamos, todėl žetono ir DB rolės nesutapimas neišlieka.
-
-## Operacijos
-
-| Operacija | Prieiga | Sėkmė | Klaidos |
+| Žetonas | Galiojimas | Perdavimas | Saugojimas serveryje |
 |---|---|---|---|
-| `POST /api/auth/register` `{name, email, password}` | vieša | 201, `Location: /api/auth/me`, naudotojo resursas | 400 (laukai, `role` / `shelterId` / kiti nenumatyti laukai), 409 (el. paštas jau yra), 415 |
-| `POST /api/auth/login` `{email, password, twoFactorCode?, recoveryCode?}` | vieša | 200 `{accessToken, tokenType, expiresAt, refreshToken, refreshTokenExpiresAt}`, `Cache-Control: no-store` | 400, 401 (įskaitant `twoFactorRequired: true`), 415, 429 |
-| `POST /api/auth/refresh` `{refreshToken}` | vieša | 200, nauja pora, ta pati sesija | 400, 401, 415 |
-| `POST /api/auth/logout` | Bearer | 204 be kūno | 401 |
-| `GET /api/auth/me` | Bearer, bet kuri rolė | 200 `{id, name, email, role, shelterId, createdAt, updatedAt, links.self}` | 401 |
-| `GET /api/users?role&shelterId&page&pageSize` | Bearer, administrator | 200 puslapis | 400, 401, 403 |
-| `PATCH /api/users/{id}/role` `{role, shelterId}` | Bearer, administrator | 200 naudotojo resursas | 400, 401, 403, 404, 409, 415 |
-| `POST /api/auth/two-factor/setup` | Bearer, bet kuri rolė | 200 `{secret, otpauthUri, algorithm, digits, period}`, `no-store` | 401, 409 |
-| `POST /api/auth/two-factor/enable` `{code}` | Bearer | 200 `{recoveryCodes[10]}`, `no-store` | 400, 401, 409, 415 |
-| `POST /api/auth/two-factor/disable` `{password, twoFactorCode \| recoveryCode}` | Bearer | 204 be kūno | 400, 401, 409, 415, 429 |
+| Access JWT, HS256 | 15 min. | `Authorization: Bearer <token>` | Tikrinamas su juo susietos sesijos įrašas |
+| Refresh, atsitiktinė 43 simbolių reikšmė | 7 d. | JSON laukas `refreshToken` | Tik SHA-256 maiša |
 
-Naudotojo resursas (`me`, `users`) turi `twoFactorEnabled`.
+JWT turi `sub` (naudotojo ID), `role`, `sid` (sesijos ID), `jti`, `iat`, `nbf`, `exp`, `iss` ir `aud`. Jį sukuria `TokenService.IssueAccess`. `Program.cs` tikrina parašą, HS256 algoritmą, išdavėją, auditoriją, galiojimą ir sesijos būseną. Slaptažodžių žetone nėra.
 
-Registracija: `name` 2–120, `email` tinkamas iki 254 (normalizuojamas į mažąsias raides), `password` 12–128 (tarpai išsaugomi), hash – ASP.NET Core `PasswordHasher` (PBKDF2). Rolė visada `caregiver`, `shelterId = null`; tokenai neišduodami. Lygiagretus dublikatas atmetamas unikaliu indeksu → 409.
+Kiekvienas login sukuria atskirą sesiją. Sėkmingas refresh pažymi seną žetoną panaudotu ir išduoda naują access bei refresh porą. Pakartotinai pateikus jau panaudotą refresh žetoną, visa tos sesijos grandinė atšaukiama. Užraktas DB neleidžia dviem užklausoms sėkmingai panaudoti to paties žetono.
 
-Login: neteisingas el. paštas arba slaptažodis – tas pats 401 atsakymas; nežinomam el. paštui tikrinamas fiktyvus hash, kad atsakymo laikas nesiskirtų. Kiekvienas login sukuria naują sesiją (įrenginį).
+Logout atšaukia dabartinę sesiją. Jos access ir refresh žetonai iškart nebegalioja, kitos to paties naudotojo sesijos lieka aktyvios. Pakeitus naudotojo rolę jo ankstesnės sesijos atšaukiamos.
 
-## Atnaujinimas, pakartotinis panaudojimas ir konkurencija
+React laiko žetonus atmintyje ir atnaujina juos prieš apsaugotą užklausą. Perkrovus puslapį reikia prisijungti iš naujo.
 
-1. Refresh tokenas suranda sesiją; sesijos eilutė užrakinama `SELECT … FOR UPDATE`, tokeno būsena perskaitoma po užrakto.
-2. Jei sesija atšaukta, tokenas nežinomas ar pasibaigęs – 401.
-3. Jei tokenas jau panaudotas – laikoma pakartotiniu panaudojimu: sesija atšaukiama (`refreshReuse`), 401. Taip pat atšaukiami visi tos sesijos access JWT ir naujausias refresh tokenas.
-4. Kitaip senas tokenas pažymimas `UsedAt`, išduodama nauja access / refresh pora toje pačioje sesijoje.
+## Prieigos taškai
 
-Dvi ar daugiau lygiagrečių užklausų su tuo pačiu tokenu: užraktas jas serializuoja, lygiai viena gauna 200, kitos – 401. Kadangi lygiagretus dublikatas neatskiriamas nuo pavogto tokeno pakartojimo, sesija atšaukiama (griežta politika); klientas turi siųsti refresh nuosekliai. 5xx nenumatyta.
+| Metodas | Prieiga | Sėkmė |
+|---|---|---|
+| `POST /api/auth/register` | Vieša | 201 |
+| `POST /api/auth/login` | Vieša | 200 |
+| `POST /api/auth/refresh` | Galiojantis refresh žetonas | 200 |
+| `POST /api/auth/logout` | Prisijungęs naudotojas | 204 |
+| `GET /api/auth/me` | Prisijungęs naudotojas | 200 |
+| `GET /api/users` | Administratorius | 200 |
+| `PATCH /api/users/{id}/role` | Administratorius | 200 |
+| `POST /api/auth/two-factor/setup` | Prisijungęs naudotojas | 200 |
+| `POST /api/auth/two-factor/enable` | Prisijungęs naudotojas | 200 |
+| `POST /api/auth/two-factor/disable` | Prisijungęs naudotojas | 204 |
 
-## Atsijungimas
+Registracija sukuria tik `caregiver` paskyrą. `role`, `shelterId` ir kiti nenumatyti laukai nepriimami. Slaptažodis turi būti 12–128 simbolių; DB saugoma ASP.NET Core `PasswordHasher` sukurta maiša. Neteisingas el. paštas ar slaptažodis grąžina tą patį 401 atsakymą.
 
-`POST /api/auth/logout` atšaukia tik dabartinę `sid` sesiją (`logout`). Iškart po to: tos sesijos access JWT → 401 bet kuriame apsaugotame kelyje, nors jo `exp` dar nesuėjęs; refresh tokenas → 401; pakartotinis logout → 401. Kitos to paties naudotojo sesijos (kiti login) lieka galioti. Vien tokeno ištrynimas kliente nelaikomas atsijungimu.
+## Rolės ir savininkas
 
-Kaina: kiekviena autentifikuota užklausa atlieka vieną indeksuotą sesijos paiešką DB. Tai sąmoningas kompromisas dėl tikro atšaukimo.
+- `administrator` valdo visas prieglaudas ir gyvūnus, nagrinėja paraiškas bei priskiria naudotojų roles. Savo rolės keisti negali.
+- `shelterStaff` redaguoja tik priskirtos prieglaudos informaciją, valdo jos gyvūnus ir nagrinėja paraiškas.
+- `caregiver` teikia paraiškas, mato savo duomenis, redaguoja ir šalina tik savo laukiančias paraiškas.
 
-## Dviejų faktorių autentifikavimas (2FA)
+Prieglaudų ir gyvūnų GET yra vieši. Kitoms operacijoms tikrinamas prisijungimas, rolė ir, kai reikia, prieglaudos arba paraiškos savininko ID. Teisės nustatomos serveryje, ne pagal kliento pateiktus laukus.
 
-Neprivalomas; įjungia pats naudotojas. Antras faktorius – TOTP (RFC 6238: HMAC-SHA1, 6 skaitmenys, 30 s), suderinamas su Google / Microsoft Authenticator ir kitomis programėlėmis. Realizacija: `Services/Totp.cs` (algoritmas, patikrintas RFC 6238 B priedo vektoriais), `Services/TwoFactorService.cs`, `AuthService.LoginAsync`.
+## Dviejų faktorių autentifikavimas
 
-1. `setup` sugeneruoja 160 bitų atsitiktinę paslaptį ir grąžina ją base32 bei `otpauth://` URI (QR kodui LAB 3 sąsajoje; dabar paslaptis įvedama ranka). 2FA dar neįjungtas.
-2. `enable` su pirmu programėlės kodu įjungia 2FA ir grąžina 10 vienkartinių atsarginių kodų (`XXXXX-XXXXX`). Jie rodomi tik kartą. Kitos naudotojo sesijos, atidarytos be antro faktoriaus, atšaukiamos (`twoFactorEnabled`); dabartinė lieka.
-3. `login` paskyrai su 2FA: pirma tikrinamas slaptažodis. Teisingam slaptažodžiui be kodo → 401 su `twoFactorRequired: true`; su neteisingu ar jau panaudotu kodu → 401 (`twoFactorRequired: true`). Neteisingam slaptažodžiui atsakymas toks pat kaip be 2FA – neatskleidžiama, ar 2FA įjungtas.
-4. `refresh` naujo kodo nereikalauja: sesija jau patvirtinta dviem faktoriais. Logout, rolės keitimas ir pakartotinis refresh naudojimas veikia kaip anksčiau.
-5. `disable` reikalauja slaptažodžio ir lygiai vieno antro faktoriaus – vien pavogto access tokeno nepakanka.
+Naudojamas TOTP: 6 skaitmenys, 30 sekundžių žingsnis, HMAC-SHA1. `setup` grąžina paslaptį, `enable` patvirtina ją programėlės kodu ir vieną kartą parodo 10 atsarginių kodų. Login su įjungtu 2FA reikia slaptažodžio ir programėlės arba atsarginio kodo.
 
-Apsaugos:
-- **Pakartotinis kodo panaudojimas:** priimamas dabartinis ir gretimas (±30 s) laiko žingsnis, bet saugomas paskutinis priimtas žingsnis – tas pats ar senesnis kodas antrą kartą atmetamas. Lygiagretūs prisijungimai su tuo pačiu kodu serializuojami naudotojo eilutės užraktu: lygiai vienas sėkmingas.
-- **Spėliojimas:** po 5 neteisingų antro faktoriaus bandymų (login arba disable) 2FA tikrinimas užrakinamas 5 min. → 429 su `Retry-After`. 6 skaitmenų kodui tai riboja spėjimų skaičių. Kompromisas: slaptažodį žinantis asmuo gali laikinai užblokuoti 2FA prisijungimą (DoS) – priimta mokomajam projektui.
-- **Saugojimas:** TOTP paslaptis DB laikoma užšifruota ASP.NET Core Data Protection (`LaikinaLetena.TwoFactor.Secret.v1`); atsarginiai kodai – tik SHA-256 hash, sunaudojami atominiu `UPDATE … WHERE UsedAt IS NULL`. Kodai lyginami pastovaus laiko funkcija.
-- **Data Protection raktai:** vietoje – naudotojo profilyje (Windows DPAPI); Azure App Service juos išsaugo `%HOME%` aplanke. Praradus raktus TOTP paslaptys neiššifruojamos – lieka atsarginiai kodai.
+Tas pats laiko žingsnis ar atsarginis kodas priimamas tik kartą. Po 5 neteisingų antro faktoriaus bandymų tikrinimas sustabdomas 5 minutėms, grąžinant 429 ir `Retry-After`. TOTP paslaptis saugoma su ASP.NET Core Data Protection, atsarginiai kodai – kaip maišos.
 
-## Rolės ir administravimas
+## Vietinis raktas
 
-Esami L1 apribojimai nekeisti: administrator valdo visus objektus; shelterStaff – tik priskirtos prieglaudos informaciją, gyvūnus ir paraiškų sprendimus; caregiver – tik savo paraiškas. Vieša registracija neleidžia pasirinkti rolės.
+JWT pasirašymo raktas `Jwt:SigningKey` yra base64 formatu ir bent 256 bitų. Vietoje naudojami User Secrets, Azure – App Service nustatymas `Jwt__SigningKey`.
 
-`PATCH /api/users/{id}/role`: `shelterStaff` reikalauja esamos `shelterId` (nesanti → 404, trūkstama → 400); `administrator` ir `caregiver` – be `shelterId` (400, jei nurodyta). Administratorius negali keisti savo rolės (409). Prieglaudos eilutė užrakinama, kad priskyrimas nesikirstų su jos šalinimu; prieglauda su darbuotojais nešalinama (409). Pasikeitus rolei ar prieglaudai, visos tikslinio naudotojo sesijos atšaukiamos (`roleChange`); vienodas pakartotinis priskyrimas sesijų neatšaukia. Pradinis administratorius – esamas `admin@example.test`; papildomas seed nevykdomas.
+**Vykdyti vieną kartą naujoje vietinėje aplinkoje**, iš saugyklos šaknies, jei raktas dar nesukurtas:
 
-## Klaidos
+```powershell
+$keyBytes = New-Object byte[] 64
+$keyGenerator = [Security.Cryptography.RandomNumberGenerator]::Create()
+$keyGenerator.GetBytes($keyBytes)
+$keyGenerator.Dispose()
+dotnet user-secrets set 'Jwt:SigningKey' ([Convert]::ToBase64String($keyBytes)) --project backend/LaikinaLetena.Api | Out-Null
+Remove-Variable keyBytes, keyGenerator
+```
 
-Visos klaidos – `application/problem+json`. Kiekvienas 401 turi `WWW-Authenticate: Bearer`. JWT middleware atmetimo atveju `detail` nėra (priežastis neatskleidžiama); neteisingi login / refresh duomenys turi trumpą `detail`.
-
-## Duomenų bazė
-
-Papildoma migracija `AddAuthSessions` sukuria `lab1.auth_sessions` (`Id uuid`, `ActorId`, `CreatedAt`, `RevokedAt`, `RevokedReason`) ir `lab1.refresh_tokens` (`Id`, `SessionId`, `TokenHash bytea` unikalus, `CreatedAt`, `ExpiresAt`, `UsedAt`). FK – `Restrict`, cascade nenaudojamas. Esamos lentelės ir duomenys nekeičiami. Atstatymas: `Down` šalina tik šias dvi lenteles; prieš taikymą padaryta `lab1` schemos `pg_dump` kopija už repository ribų.
-
-Papildoma migracija `AddTwoFactor` prideda `actors` stulpelius `TwoFactorEnabled` (numatyta `false`), `TwoFactorSecret`, `TwoFactorPendingSecret`, `TwoFactorLastStep`, `TwoFactorFailures` (numatyta 0), `TwoFactorLockedUntil` ir sukuria `lab1.recovery_codes` (`ActorId`, `CodeHash bytea`, unikalus su `ActorId`, `CreatedAt`, `UsedAt`), FK `Restrict`. Esamoms paskyroms 2FA lieka išjungtas.
-
-## Ribos
-
-Cookie transportas, CORS / CSRF, išoriniai tiekėjai, 2FA el. paštu / SMS, administratoriaus atliekamas 2FA atstatymas, užklausų dažnio ribojimas, „logout visur“ ir viešas publikavimas šiame etape nerealizuoti. Būsimas React klientas access tokeną turėtų laikyti atmintyje, refresh – pagal L3 sprendimą.
+Rakto, DB ryšio ir slaptažodžių negalima kelti į Git. Esamo rakto pakeitimas panaikina anksčiau išduotų access JWT galiojimą.
